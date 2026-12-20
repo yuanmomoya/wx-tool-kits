@@ -2,7 +2,7 @@ import Taro from '@tarojs/taro'
 import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PARAMS } from '@/types/compress'
 import { CompressCancelledError, LocalCompressError, allowedError, assertNotCancelled, calcTargetSize, localCompress, normalizeFmt, parseHexColor, resolveOutputFormat, targetBytesOf } from '@/services/localCompress'
-import { calculateTargetDimensions, chooseOutputFormat, normalizeImageFormat, searchQuality, targetBytes } from './image-compress.logic'
+import { compressionError, calculateTargetDimensions, chooseOutputFormat, normalizeImageFormat, searchQuality, targetBytes } from './image-compress.logic'
 
 describe('图片压缩', () => {
   const installCanvas = (sizeOfQuality: (quality: number, width: number, height: number) => number, imageLoads = true) => {
@@ -30,4 +30,15 @@ describe('图片压缩', () => {
   it('模拟 Canvas 完成质量模式并记录超大图、PNG 提示和进度', async () => { vi.useRealTimers(); const { canvas, ctx } = installCanvas(() => 990); const progress = vi.fn(); const result = await localCompress({ path: 'source.png', name: 'source.png', size: 1000, format: 'png' }, { ...DEFAULT_PARAMS, mode: 'quality', output_format: 'png', quality: 70 }, { onProgress: progress }); expect(result.output.width).toBe(4096); expect(result.output.height).toBe(2048); expect(result.output.format).toBe('PNG'); expect(result.warnings).toHaveLength(2); expect(progress).toHaveBeenLastCalledWith(100, expect.any(String)); expect(canvas.width).toBe(4096); expect(ctx.drawImage).toHaveBeenCalled(); expect(ctx.fillRect).not.toHaveBeenCalled() })
   it('目标体积模式执行质量搜索并在必要时缩小尺寸', async () => { vi.useRealTimers(); installCanvas((quality) => Math.round(quality * 1_000_000)); const reached = await localCompress({ path: 'a.jpg', name: 'a.jpg', size: 2_000_000, format: 'jpg' }, { ...DEFAULT_PARAMS, target_size_value: 500, target_size_unit: 'KB' }); expect(reached.reached_target).toBe(true); expect(reached.output.size_bytes).toBeLessThan(550_000); installCanvas((_quality, width) => width * 500); const missed = await localCompress({ path: 'a.jpg', name: 'a', size: 3_000_000, format: 'jpg' }, { ...DEFAULT_PARAMS, target_size_value: 10, target_size_unit: 'KB' }); expect(missed.reached_target).toBe(false); expect(missed.message).toBeTruthy(); expect(missed.output.width).toBeLessThan(4096) })
   it('模拟取消、图片信息、Canvas、图片加载和平台导出失败', async () => { vi.useRealTimers(); await expect(localCompress({ path: 'x', name: 'x.bmp', size: 1, format: 'bmp' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS, { signal: { cancelled: true } })).rejects.toBeInstanceOf(CompressCancelledError); vi.mocked(Taro.getImageInfo).mockRejectedValueOnce(new Error('bad info')); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); vi.mocked(Taro.createSelectorQuery).mockReturnValueOnce({ select: () => ({ fields: () => ({ exec: (callback: any) => callback([]) }) }) } as any); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, width: 10, height: 10, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100, false); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); vi.mocked(Taro.canvasToTempFilePath).mockRejectedValueOnce(new Error('export failed')); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, { ...DEFAULT_PARAMS, mode: 'quality' })).rejects.toThrow('export failed') })
+})
+
+it('目标体积至少 5 KB 且小于原图，按画质处理忽略目标值', () => {
+  const original = 1024 * 1024
+  const check = (value: number) => compressionError(original, { ...DEFAULT_PARAMS, target_size_value: value })
+  expect(check(2)).toContain('5 KB')
+  expect(check(5)).toBe('')
+  expect(check(NaN)).toBeTruthy()
+  expect(compressionError(original, { ...DEFAULT_PARAMS, target_size_value: 1, target_size_unit: 'MB' })).toContain('小于原图')
+  expect(compressionError(original, { ...DEFAULT_PARAMS, mode: 'quality', target_size_value: 0 })).toBe('')
+  expect(compressionError(original, { ...DEFAULT_PARAMS, size_mode: 'custom' })).toContain('宽度')
 })

@@ -1,554 +1,281 @@
-import { useMemo, useState } from 'react'
-import { Input, ScrollView, Text, View } from '@tarojs/components'
-import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
-
-import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
-import { calculateMortgage } from './mortgage.logic'
-
+import { useState } from 'react'
+import { Text, View } from '@tarojs/components'
+import { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
+import { ToolkitPage, Action } from '@/components/Toolkit'
+import { Field, Options, Summary, formatMoney } from '../components/ToolForm'
+import { calculateCombinedMortgage, splitLoan, type LoanType, type RepaymentMode } from './mortgage.logic'
 import './mortgage.scss'
 
 const loanTypes = [
-  { label: '商业贷', value: 'commercial' },
-  { label: '公积金', value: 'fund' },
-  { label: '组合贷', value: 'combined' },
-]
-
-const repayTypes = [
-  { label: '等额本息', value: 'interest' },
-  { label: '等额本金', value: 'principal' },
-]
-
-const quickYears = ['10', '20', '30']
-const downPaymentOptions = ['20', '30', '40', '50']
-
-type ScheduleItem = { period: number; payment: string; principal: string; interest: string }
-type RawScheduleItem = { period: number; payment: number; principal: number; interest: number }
-
-const emptyResult = {
-  firstMonth: '--',
-  totalInterest: '--',
-  totalRepayment: '--',
-  monthlyDecrease: '',
-  months: 0,
+  ['commercial', '商业贷'],
+  ['fund', '公积金'],
+  ['combined', '组合贷'],
+] as const
+const modes = [
+  ['equal-interest', '等额本息'],
+  ['equal-principal', '等额本金'],
+] as const
+const sources = [
+  ['direct', '贷款金额'],
+  ['price', '房价与首付'],
+] as const
+const defaults = {
+  total: '',
+  fund: '',
+  price: '',
+  down: '30',
+  years: '',
+  commercialRate: '3.2',
+  fundRate: '2.6',
 }
-
-function formatMoney(value: number) {
-  if (value >= 10000) return `${(value / 10000).toFixed(2)} 万`
-  return `${value.toFixed(2)} 元`
-}
-
-function trimNumber(value: number) {
-  return Number(value.toFixed(2)).toString()
-}
-
-function buildFlatSchedule(monthlyPayment: number, principal: number, months: number) {
-  const principalPerMonth = principal / months
-  return Array.from({ length: months }, (_, index) => ({
-    period: index + 1,
-    payment: monthlyPayment,
-    principal: principalPerMonth,
-    interest: 0,
-  }))
-}
-
-function calculateEqualInterest(principal: number, monthlyRate: number, months: number) {
-  if (monthlyRate === 0) {
-    const monthlyPayment = principal / months
-    return {
-      firstMonth: monthlyPayment,
-      totalInterest: 0,
-      totalRepayment: principal,
-      monthlyDecrease: 0,
-      schedule: buildFlatSchedule(monthlyPayment, principal, months),
-    }
-  }
-
-  const pow = Math.pow(1 + monthlyRate, months)
-  const monthlyPayment = (principal * monthlyRate * pow) / (pow - 1)
-  const totalRepayment = monthlyPayment * months
-  const totalInterest = totalRepayment - principal
-  const schedule: RawScheduleItem[] = []
-  let remaining = principal
-
-  for (let index = 1; index <= months; index += 1) {
-    const interest = remaining * monthlyRate
-    const principalPaid = monthlyPayment - interest
-    remaining -= principalPaid
-    schedule.push({
-      period: index,
-      payment: monthlyPayment,
-      principal: principalPaid,
-      interest,
-    })
-  }
-
-  return { firstMonth: monthlyPayment, totalInterest, totalRepayment, monthlyDecrease: 0, schedule }
-}
-
-function calculateEqualPrincipal(principal: number, monthlyRate: number, months: number) {
-  const principalPerMonth = principal / months
-  const firstMonth = principalPerMonth + principal * monthlyRate
-  const monthlyDecrease = principalPerMonth * monthlyRate
-  const totalInterest = (principal * monthlyRate * (months + 1)) / 2
-  const schedule: RawScheduleItem[] = []
-
-  for (let index = 1; index <= months; index += 1) {
-    const remaining = principal - principalPerMonth * (index - 1)
-    const interest = remaining * monthlyRate
-    schedule.push({
-      period: index,
-      payment: principalPerMonth + interest,
-      principal: principalPerMonth,
-      interest,
-    })
-  }
-
-  return {
-    firstMonth,
-    totalInterest,
-    totalRepayment: principal + totalInterest,
-    monthlyDecrease,
-    schedule,
-  }
-}
-
-function calculateLoan(principal: number, annualRate: number, months: number, repayType: string) {
-  const result = calculateMortgage(principal, annualRate, months, repayType === 'principal' ? 'equal-principal' : 'equal-interest')
-  return {
-    firstMonth: result.firstPayment,
-    totalInterest: result.totalInterest,
-    totalRepayment: result.totalPayment,
-    monthlyDecrease: result.schedule.length > 1 ? result.schedule[0].payment - result.schedule[1].payment : 0,
-    schedule: result.schedule.map((item) => ({ period: item.month, payment: item.payment, principal: item.principal, interest: item.interest })),
-  }
-}
+const title = '房贷月供怎么算？等额本息和等额本金对比一下'
+type Plan = ReturnType<typeof calculateCombinedMortgage>
 
 export default function MortgagePage() {
-  const [loanType, setLoanType] = useState('commercial')
-  const [repayType, setRepayType] = useState('interest')
-  const [houseTotalPrice, setHouseTotalPrice] = useState('')
-  const [downPaymentRate, setDownPaymentRate] = useState('30')
-  const [helperDownPaymentAmount, setHelperDownPaymentAmount] = useState('')
-  const [helperLoanAmount, setHelperLoanAmount] = useState('')
-  const [commercialAmount, setCommercialAmount] = useState('')
-  const [fundAmount, setFundAmount] = useState('')
-  const [years, setYears] = useState('')
-  const [commercialRate, setCommercialRate] = useState('3.2')
-  const [fundRate, setFundRate] = useState('2.6')
-  const [hasResult, setHasResult] = useState(false)
-  const [result, setResult] = useState(emptyResult)
-  const [schedule, setSchedule] = useState<ScheduleItem[]>([])
+  const [type, setType] = useState<LoanType>('commercial')
+  const [source, setSource] = useState<'direct' | 'price'>('direct')
+  const [mode, setMode] = useState<RepaymentMode>('equal-interest')
+  const [data, setData] = useState(defaults)
+  const [plans, setPlans] = useState<Record<RepaymentMode, Plan> | null>(null)
+  const [error, setError] = useState('')
+  const [year, setYear] = useState(0)
+  const [details, setDetails] = useState(false)
+  useShareAppMessage(() => ({ title, path: '/packages/tools/mortgage/mortgage' }))
+  useShareTimeline(() => ({ title }))
 
-  useShareAppMessage(() => ({
-    title: '房贷月供怎么算？等额本息和等额本金对比一下',
-    path: '/packages/tools/mortgage/mortgage',
-  }))
+  const mixed = type === 'combined'
+  const fixed = mode === 'equal-interest'
+  const other = fixed ? 'equal-principal' : 'equal-interest'
+  const current = plans?.[mode]
+  const alt = plans?.[other]
+  const years = Number(data.years)
+  const down = Number(data.down)
+  const price = Number(data.price)
+  const priceValid = price > 0 && !!data.down && down >= 0 && down < 100
+  // 金额输入以万元为单位，分配时统一换算为分。
+  const total = Math.round(
+    (source === 'direct' ? Number(data.total) : priceValid ? (price * (100 - down)) / 100 : 0) * 1e6,
+  )
+  const fund = Math.round(Number(data.fund) * 1e6)
+  const wan = (cents: number) => Number((cents / 1e6).toFixed(6))
+  const difference = current && alt ? alt.totalInterest - current.totalInterest : 0
 
-  useShareTimeline(() => ({
-    title: '房贷计算器：快速估算月供和总利息',
-  }))
-
-  const clearResult = () => {
-    setHasResult(false)
-    setResult(emptyResult)
-    setSchedule([])
+  function update(key: keyof typeof data, value: string) {
+    setData((prev) => ({ ...prev, [key]: value }))
+    setError('')
   }
-
-  const syncHelperLoanAmount = (loanAmount: string, nextLoanType = loanType) => {
-    if (!loanAmount) return
-    if (nextLoanType === 'fund') setFundAmount(loanAmount)
-    else setCommercialAmount(loanAmount)
-  }
-
-  const updateHelperLoanAmount = (totalPriceStr: string, rateStr: string, nextLoanType = loanType) => {
-    const totalPrice = Number(totalPriceStr)
-    const rate = Number(rateStr)
-    if (!totalPrice || totalPrice <= 0 || rate < 0 || rate >= 100) {
-      setHelperDownPaymentAmount('')
-      setHelperLoanAmount('')
-      return
-    }
-    const downPaymentAmount = (totalPrice * rate) / 100
-    const loanAmount = (totalPrice * (100 - rate)) / 100
-    const helperDown = trimNumber(downPaymentAmount)
-    const helperLoan = trimNumber(loanAmount)
-    setHelperDownPaymentAmount(helperDown)
-    setHelperLoanAmount(helperLoan)
-    syncHelperLoanAmount(helperLoan, nextLoanType)
-  }
-
-  const updateHouseTotalFromLoan = (
-    nextCommercial: string,
-    nextFund: string,
-    field: 'commercialAmount' | 'fundAmount',
-    rateStr: string,
-    nextLoanType = loanType
-  ) => {
-    const rate = Number(rateStr)
-    if (rate < 0 || rate >= 100) return
-    const commercial = Number(nextCommercial || 0)
-    const fund = Number(nextFund || 0)
-    const loanAmount =
-      nextLoanType === 'combined' ? commercial + fund : Number((field === 'commercialAmount' ? nextCommercial : nextFund) || 0)
-    if (!loanAmount || loanAmount <= 0) return
-    const totalPrice = loanAmount / ((100 - rate) / 100)
-    setHouseTotalPrice(trimNumber(totalPrice))
-    setHelperDownPaymentAmount(trimNumber((totalPrice * rate) / 100))
-    setHelperLoanAmount(trimNumber(loanAmount))
-  }
-
-  const onCalculate = () => {
-    const commercial = Number(commercialAmount || 0) * 10000
-    const fund = Number(fundAmount || 0) * 10000
-    const yearNum = Number(years)
-    const cRate = Number(commercialRate)
-    const fRate = Number(fundRate)
-    const months = yearNum * 12
-    const totalPrincipal = commercial + fund
-
-    if (!totalPrincipal) {
-      Taro.showToast({ title: '请填写贷款金额', icon: 'none' })
-      return
-    }
-    if (!yearNum || yearNum < 1 || yearNum > 40) {
-      Taro.showToast({ title: '贷款年限需为 1-40 年', icon: 'none' })
-      return
-    }
-    if (commercial > 0 && (cRate < 0 || Number.isNaN(cRate))) {
-      Taro.showToast({ title: '请填写商业贷利率', icon: 'none' })
-      return
-    }
-    if (fund > 0 && (fRate < 0 || Number.isNaN(fRate))) {
-      Taro.showToast({ title: '请填写公积金利率', icon: 'none' })
-      return
-    }
-
-    const loans = [
-      { amount: commercial, annualRate: cRate },
-      { amount: fund, annualRate: fRate },
-    ].filter((item) => item.amount > 0)
-
-    const parts = loans.map((item) => calculateLoan(item.amount, item.annualRate, months, repayType))
-    const summary = parts.reduce(
-      (acc, item) => ({
-        firstMonth: acc.firstMonth + item.firstMonth,
-        totalInterest: acc.totalInterest + item.totalInterest,
-        totalRepayment: acc.totalRepayment + item.totalRepayment,
-        monthlyDecrease: acc.monthlyDecrease + item.monthlyDecrease,
-      }),
-      { firstMonth: 0, totalInterest: 0, totalRepayment: 0, monthlyDecrease: 0 }
+  function field(key: keyof typeof data, label: string, unit: string) {
+    return (
+      <Field
+        label={label}
+        value={data[key]}
+        onChange={(v) => update(key, v)}
+        unit={unit}
+        integer={key === 'years'}
+      />
     )
+  }
 
-    const mergedSchedule = Array.from({ length: months }, (_, index) =>
-      parts.reduce(
-        (acc, item) => ({
-          period: index + 1,
-          payment: acc.payment + (item.schedule[index]?.payment || 0),
-          principal: acc.principal + (item.schedule[index]?.principal || 0),
-          interest: acc.interest + (item.schedule[index]?.interest || 0),
-        }),
-        { period: index + 1, payment: 0, principal: 0, interest: 0 }
-      )
-    )
-
-    setHasResult(true)
-    setResult({
-      firstMonth: formatMoney(summary.firstMonth),
-      totalInterest: formatMoney(summary.totalInterest),
-      totalRepayment: formatMoney(summary.totalRepayment),
-      monthlyDecrease: summary.monthlyDecrease > 0 ? formatMoney(summary.monthlyDecrease) : '',
-      months,
+  function calculate() {
+    if (source === 'price' && !priceValid) return setError('请填写房屋总价及低于 100% 的首付比例')
+    if (!Number.isSafeInteger(total)) return setError('请检查贷款总额')
+    let split
+    try {
+      split = splitLoan(type, total, fund)
+    } catch (e) {
+      return setError((e as Error).message)
+    }
+    if (!Number.isInteger(years) || years < 1 || years > 40) return setError('贷款年限需为 1 至 40 的整数')
+    const parts = [
+      { principal: split.commercial / 100, rate: data.commercialRate },
+      { principal: split.fund / 100, rate: data.fundRate },
+    ].filter((part) => part.principal > 0)
+    if (parts.some(({ rate }) => !rate || !(Number(rate) >= 0 && Number(rate) <= 100)))
+      return setError('请填写 0 至 100 之间的年利率')
+    const loans = parts.map(({ principal, rate }) => ({ principal, annualRate: Number(rate) }))
+    setPlans({
+      'equal-interest': calculateCombinedMortgage(loans, years * 12, 'equal-interest'),
+      'equal-principal': calculateCombinedMortgage(loans, years * 12, 'equal-principal'),
     })
-    setSchedule(
-      mergedSchedule.map((item) => ({
-        period: item.period,
-        payment: formatMoney(item.payment),
-        principal: formatMoney(item.principal),
-        interest: formatMoney(item.interest),
-      }))
-    )
+    setError('')
+    setYear(0)
+    setDetails(false)
   }
-
-  const visibleSchedule = useMemo(() => schedule, [schedule])
 
   return (
-    <View className='shell'>
-      <NavigationBar title='房贷计算器' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
-        <View className='page'>
-          <ToolIntroCard
-            title='估算月供和总利息'
-            description='支持商业贷、公积金贷和组合贷，可比较等额本息与等额本金。'
-          />
-
-          <View className='card'>
-            <Text className='card__title'>贷款方案</Text>
-            <View className='segment-row'>
-              {loanTypes.map((item) => (
-                <View
-                  key={item.value}
-                  className={`segment-item ${loanType === item.value ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setLoanType(item.value)
-                    if (item.value === 'commercial') setFundAmount('')
-                    if (item.value === 'fund') setCommercialAmount('')
-                    if (helperLoanAmount) syncHelperLoanAmount(helperLoanAmount, item.value)
-                    clearResult()
-                  }}
-                >
-                  {item.label}
-                </View>
-              ))}
+    <ToolkitPage
+      title='房贷计算器'
+      error={error}
+      scrollKey={plans ? 'summary' : 'inputs'}
+      footer={
+        plans ? (
+          <Action onClick={() => setPlans(null)}>修改贷款方案　→</Action>
+        ) : (
+          <Action onClick={calculate}>计算月供　→</Action>
+        )
+      }
+    >
+      {current && alt ? (
+        <>
+          <Summary
+            label={fixed ? '每月还款' : '首月月供'}
+            amount={formatMoney(current.firstPayment)}
+            unit='元'
+            items={[
+              ['利息总额（万元）', formatMoney(current.totalInterest / 10000)],
+              ['还款总额（万元）', formatMoney(current.totalPayment / 10000)],
+            ]}
+          >
+            <Text className='form-detail'>
+              {loanTypes.find((item) => item[0] === type)?.[1]} · 贷款 {wan(total)} 万元 · {years * 12} 期 ·{' '}
+              {fixed ? '等额本息' : '等额本金'}
+            </Text>
+            {mixed && (
+              <Text className='form-detail'>
+                商贷 {wan(total - fund)} 万元（{data.commercialRate}%） · 公积金 {wan(fund)} 万元（
+                {data.fundRate}%）
+              </Text>
+            )}
+            {!fixed && (
+              <Text className='form-detail'>
+                每月约递减 {formatMoney(current.firstPayment - current.schedule[1].payment)} 元
+              </Text>
+            )}
+          </Summary>
+          <Text className='form-section'>还款方式对比</Text>
+          <View className='kit-card'>
+            <View className='form-row'>
+              <Text className='loan-bold'>{fixed ? '等额本金' : '等额本息'}</Text>
+              <Text>首月 {formatMoney(alt.firstPayment)} 元</Text>
             </View>
-            <View className='segment-row'>
-              {repayTypes.map((item) => (
-                <View
-                  key={item.value}
-                  className={`segment-item ${repayType === item.value ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setRepayType(item.value)
-                    clearResult()
-                  }}
-                >
-                  {item.label}
-                </View>
-              ))}
-            </View>
-
-            <View className='field-list'>
-              <View className='field-row'>
-                <View className='field-main'>
-                  <Text className='field-label'>房屋总价</Text>
-                  <Input
-                    className='field-input'
-                    type='digit'
-                    value={houseTotalPrice}
-                    placeholder='可选，用于辅助计算贷款'
-                    placeholderClass='input-placeholder'
-                    onInput={(e) => {
-                      setHouseTotalPrice(e.detail.value)
-                      updateHelperLoanAmount(e.detail.value, downPaymentRate)
-                      clearResult()
-                    }}
-                  />
-                </View>
-                <Text className='field-unit'>万元</Text>
-              </View>
-
-              <View className='field-row'>
-                <View className='field-main'>
-                  <View className='field-label-row'>
-                    <Text className='field-label'>首付比例</Text>
-                    {helperDownPaymentAmount ? (
-                      <Text className='down-payment-inline'>首付 {helperDownPaymentAmount} 万</Text>
-                    ) : null}
-                  </View>
-                  <View className='down-input-row'>
-                    <Input
-                      className='field-input'
-                      type='digit'
-                      value={downPaymentRate}
-                      placeholder='可手动填写'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setDownPaymentRate(e.detail.value)
-                        updateHelperLoanAmount(houseTotalPrice, e.detail.value)
-                        clearResult()
-                      }}
-                    />
-                    <View className='quick-down-row'>
-                      {downPaymentOptions.map((item) => (
-                        <View
-                          key={item}
-                          className={`chip ${downPaymentRate === item ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setDownPaymentRate(item)
-                            updateHelperLoanAmount(houseTotalPrice, item)
-                            clearResult()
-                          }}
-                        >
-                          {item}%
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-                <Text className='field-unit'>%</Text>
-              </View>
-
-              {loanType !== 'fund' ? (
-                <View className='field-row'>
-                  <View className='field-main'>
-                    <Text className='field-label'>商业贷款金额</Text>
-                    <Input
-                      className='field-input'
-                      type='digit'
-                      value={commercialAmount}
-                      placeholder='请输入商业贷款金额'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setCommercialAmount(e.detail.value)
-                        updateHouseTotalFromLoan(e.detail.value, fundAmount, 'commercialAmount', downPaymentRate)
-                        clearResult()
-                      }}
-                    />
-                  </View>
-                  <Text className='field-unit'>万元</Text>
-                </View>
-              ) : null}
-
-              {loanType !== 'commercial' ? (
-                <View className='field-row'>
-                  <View className='field-main'>
-                    <Text className='field-label'>公积金贷款金额</Text>
-                    <Input
-                      className='field-input'
-                      type='digit'
-                      value={fundAmount}
-                      placeholder='请输入公积金贷款金额'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setFundAmount(e.detail.value)
-                        updateHouseTotalFromLoan(commercialAmount, e.detail.value, 'fundAmount', downPaymentRate)
-                        clearResult()
-                      }}
-                    />
-                  </View>
-                  <Text className='field-unit'>万元</Text>
-                </View>
-              ) : null}
-
-              <View className='field-row'>
-                <View className='field-main'>
-                  <Text className='field-label'>贷款年限</Text>
-                  <View className='year-input-row'>
-                    <Input
-                      className='field-input'
-                      type='number'
-                      value={years}
-                      placeholder='请输入贷款年限'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setYears(e.detail.value)
-                        clearResult()
-                      }}
-                    />
-                    <View className='quick-year-row'>
-                      {quickYears.map((item) => (
-                        <View
-                          key={item}
-                          className={`chip ${years === item ? 'is-active' : ''}`}
-                          onClick={() => {
-                            setYears(item)
-                            clearResult()
-                          }}
-                        >
-                          {item} 年
-                        </View>
-                      ))}
-                    </View>
-                  </View>
-                </View>
-                <Text className='field-unit'>年</Text>
-              </View>
-
-              {loanType !== 'fund' ? (
-                <View className='field-row'>
-                  <View className='field-main'>
-                    <Text className='field-label'>商业贷年利率</Text>
-                    <Input
-                      className='field-input'
-                      type='digit'
-                      value={commercialRate}
-                      placeholder='请输入商业贷利率'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setCommercialRate(e.detail.value)
-                        clearResult()
-                      }}
-                    />
-                  </View>
-                  <Text className='field-unit'>%</Text>
-                </View>
-              ) : null}
-
-              {loanType !== 'commercial' ? (
-                <View className='field-row'>
-                  <View className='field-main'>
-                    <Text className='field-label'>公积金年利率</Text>
-                    <Input
-                      className='field-input'
-                      type='digit'
-                      value={fundRate}
-                      placeholder='请输入公积金利率'
-                      placeholderClass='input-placeholder'
-                      onInput={(e) => {
-                        setFundRate(e.detail.value)
-                        clearResult()
-                      }}
-                    />
-                  </View>
-                  <Text className='field-unit'>%</Text>
-                </View>
-              ) : null}
-            </View>
-
-            <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
-                开始计算
-              </View>
+            <Text className='kit-note'>
+              同一方案下，{fixed ? '等额本金' : '等额本息'}的总利息
+              {Math.abs(difference) < 0.005
+                ? '相同'
+                : (difference < 0 ? '少 ' : '多 ') + formatMoney(Math.abs(difference)) + ' 元'}
+              。
+            </Text>
+            <View className='kit-link form-space' onClick={() => setMode(other)}>
+              切换为{fixed ? '等额本金' : '等额本息'}　→
             </View>
           </View>
-
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>{repayType === 'principal' ? '首月月供' : '每月月供'}</Text>
-                <Text className='result-value result-value-sm'>{result.firstMonth}</Text>
-              </View>
-              <Text className='result-badge'>{hasResult ? `${result.months} 期` : '待计算'}</Text>
+          <View className='kit-card'>
+            <View className='form-row' onClick={() => setDetails(!details)}>
+              <Text className='loan-bold'>还款明细</Text>
+              <Text>{details ? '收起　×' : '按年查看　⌄'}</Text>
             </View>
-
-            <View className='summary-grid'>
-              <View className='summary-item'>
-                <Text className='summary-label'>总利息</Text>
-                <Text className='summary-value'>{result.totalInterest}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>还款总额</Text>
-                <Text className='summary-value'>{result.totalRepayment}</Text>
-              </View>
-            </View>
-
-            {hasResult && result.monthlyDecrease ? (
-              <Text className='decrease-tip'>每月约递减 {result.monthlyDecrease}</Text>
-            ) : null}
-
-            {hasResult ? (
-              <View className='schedule-card'>
-                <Text className='schedule-title'>全部还款明细（{result.months} 期）</Text>
-                {visibleSchedule.map((item) => (
-                  <View key={item.period} className='schedule-row'>
-                    <Text className='schedule-period'>第 {item.period} 期</Text>
-                    <View>
-                      <Text className='schedule-money'>{item.payment}</Text>
-                      <Text className='schedule-sub'>
-                        本金 {item.principal} / 利息 {item.interest}
-                      </Text>
-                    </View>
+            {details && (
+              <>
+                <View className='form-row'>
+                  <View
+                    className={`kit-link ${year === 0 ? 'kit-disabled' : ''}`}
+                    onClick={() => setYear(Math.max(0, year - 1))}
+                  >
+                    上一年
+                  </View>
+                  <Text>第 {year + 1} 年</Text>
+                  <View
+                    className={`kit-link ${year === years - 1 ? 'kit-disabled' : ''}`}
+                    onClick={() => setYear(Math.min(years - 1, year + 1))}
+                  >
+                    下一年
+                  </View>
+                </View>
+                <View className='loan-row loan-bold'>
+                  <Text className='loan-period'>期数</Text>
+                  {['月供', '本金', '利息'].map((label) => (
+                    <Text className='loan-money' key={label}>
+                      {label}
+                    </Text>
+                  ))}
+                </View>
+                {current.schedule.slice(year * 12, year * 12 + 12).map((row) => (
+                  <View key={row.month} className='loan-row'>
+                    <Text className='loan-period'>{row.month}</Text>
+                    <Text className='loan-money'>{formatMoney(row.payment)}</Text>
+                    <Text className='loan-money'>{formatMoney(row.principal)}</Text>
+                    <Text className='loan-money'>{formatMoney(row.interest)}</Text>
                   </View>
                 ))}
-                <Text className='reset-link' onClick={clearResult}>
-                  重新计算
-                </Text>
-              </View>
-            ) : (
-              <Text className='result-empty'>填好金额、年限和利率后，这里会显示月供与总利息。</Text>
+              </>
             )}
           </View>
-        </View>
-      </ScrollView>
-    </View>
+          <Text className='kit-note'>明细单位为元。结果为试算值，实际还款计划以贷款合同为准。</Text>
+        </>
+      ) : (
+        <>
+          <Options
+            options={loanTypes}
+            value={type}
+            onChange={(v) => {
+              setType(v)
+              setError('')
+            }}
+          />
+          <Text className='form-section'>贷款金额</Text>
+          <View className='kit-card'>
+            <Options
+              options={sources}
+              value={source}
+              onChange={(v) => {
+                setSource(v)
+                setError('')
+              }}
+            />
+            {source === 'price' ? (
+              <>
+                {field('price', '房屋总价', '万元')}
+                {field('down', '首付比例', '%')}
+                <Options
+                  chips
+                  options={['20', '30', '40', '50'].map((n) => [n, n + '%'] as const)}
+                  value={data.down}
+                  onChange={(v) => update('down', v)}
+                />
+                {priceValid && (
+                  <Text className='kit-note'>首付 {Number(((price * down) / 100).toFixed(6))} 万元</Text>
+                )}
+                <View className='form-row'>
+                  <Text>贷款总额</Text>
+                  <Text className='loan-highlight'>{total > 0 ? wan(total) + ' 万元' : '待填写'}</Text>
+                </View>
+              </>
+            ) : (
+              field('total', '贷款总额', '万元')
+            )}
+            {mixed && (
+              <>
+                {field('fund', '其中公积金', '万元')}
+                <View className='form-row'>
+                  <Text>剩余商贷</Text>
+                  <Text className='loan-highlight'>
+                    {fund > 0 && total > fund ? wan(total - fund) + ' 万元' : '待分配'}
+                  </Text>
+                </View>
+              </>
+            )}
+            {field('years', '贷款年限', '年')}
+            <Options
+              chips
+              options={['10', '20', '30'].map((n) => [n, n + ' 年'] as const)}
+              value={data.years}
+              onChange={(v) => update('years', v)}
+            />
+          </View>
+          <Text className='form-section'>利率与还款方式</Text>
+          <View className='kit-card'>
+            {type !== 'fund' && field('commercialRate', '商贷年利率', '%')}
+            {type !== 'commercial' && field('fundRate', '公积金年利率', '%')}
+            <Text className='kit-note form-space'>预填利率仅供试算，请按实际情况修改。</Text>
+            <View className='form-space'>
+              <Options options={modes} value={mode} onChange={(v) => setMode(v)} />
+            </View>
+            <Text className='kit-note form-space'>
+              {fixed ? '每月还款金额相同。' : '每月偿还相同本金，月供逐月减少。'}
+            </Text>
+          </View>
+        </>
+      )}
+    </ToolkitPage>
   )
 }

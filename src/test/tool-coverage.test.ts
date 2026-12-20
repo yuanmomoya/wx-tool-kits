@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { featuredTools, hotTools, toolCatalog } from '@/utils/tool-catalog'
+import { trainingTool, defaultShortcuts, toolCatalog } from '@/utils/tool-catalog'
 
 describe('功能页测试覆盖完整性', () => {
   const internalTools = toolCatalog.filter((tool) => tool.path && tool.id !== 'guide')
@@ -16,9 +16,9 @@ describe('功能页测试覆盖完整性', () => {
     expect(health).toEqual(['pelvic-floor', 'bmi', 'bmr'])
   })
 
-  it('盆底肌训练位于首页轮播首位', () => {
-    expect(featuredTools[0]?.id).toBe('pelvic-floor')
-    expect(hotTools[0]?.id).toBe('document-copy')
+  it('首页固定展示盆底肌训练，常用工具首位为证件排版', () => {
+    expect(trainingTool.id).toBe('pelvic-floor')
+    expect(defaultShortcuts[0]).toBe('document-copy')
   })
 
   it.each(internalTools.map((tool) => [tool.id, tool.path]))('%s 路由目录存在测试文件', (_, route) => {

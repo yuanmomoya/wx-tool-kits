@@ -1,42 +1,37 @@
-/**
- * 图片压缩：算法复用 localCompress（对齐 miniapp-local），UI 扁平卡片。
- */
-import { useMemo, useRef, useState } from 'react'
-import { Canvas, Image, Input, ScrollView, Slider, Text, View } from '@tarojs/components'
+import { useEffect, useRef, useState } from 'react'
+import { Canvas, Image, Input, Slider, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
-
-import NavigationBar from '@/components/NavigationBar'
-import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
-import { CompressCancelledError, localCompress } from '@/services/localCompress'
+import { Action, ToolkitPage } from '@/components/Toolkit'
+import { Field, Options, Summary } from '../components/ToolForm'
 import {
-  CompressJob,
+  CompressCancelledError,
+  localCompress,
+  resolveOutputFormat,
+  targetBytesOf,
+} from '@/services/localCompress'
+import {
   CompressParams,
+  CompressResult,
   DEFAULT_PARAMS,
   LocalImage,
   OUTPUT_FORMATS,
   SCALE_PRESETS,
-  SizeUnit,
   SUPPORTED_INPUT,
   TARGET_PRESETS,
 } from '@/types/compress'
-import { formatFileSize } from '@/utils/canvas'
+import { compressionError } from './image-compress.logic'
 import { formatBytes, formatDuration, guessFormat } from '@/utils/format'
 import { chooseImages } from '@/utils/image-picker'
 import { isSaveCancel, saveImageToAlbum } from '@/utils/image-save'
 
 import './image-compress.scss'
 
-function presetToTarget(presetKb: number): { target_size_value: number; target_size_unit: SizeUnit } {
-  if (presetKb >= 1024) return { target_size_value: 1, target_size_unit: 'MB' }
-  return { target_size_value: presetKb, target_size_unit: 'KB' }
-}
-
-function targetToBytes(value: number, unit: SizeUnit): number {
-  return unit === 'MB' ? value * 1024 * 1024 : value * 1024
-}
-
-async function toLocalImage(path: string, size: number, width?: number, height?: number): Promise<LocalImage | null> {
+async function toLocalImage(
+  path: string,
+  size: number,
+  width?: number,
+  height?: number,
+): Promise<LocalImage | null> {
   if (size > 50 * 1024 * 1024) {
     Taro.showToast({ title: '图片超过 50MB，请选择更小的文件', icon: 'none' })
     return null
@@ -57,11 +52,7 @@ async function toLocalImage(path: string, size: number, width?: number, height?:
   const name = path.split('/').pop() || `image_${Date.now()}.jpg`
   const fromName = (guessFormat(name) || '').toLowerCase().replace(/^jpeg$/, 'jpg')
   const fromType = typeHint.toLowerCase().replace(/^jpeg$/, 'jpg')
-  const format = SUPPORTED_INPUT.has(fromName)
-    ? fromName
-    : SUPPORTED_INPUT.has(fromType)
-      ? fromType
-      : ''
+  const format = SUPPORTED_INPUT.has(fromName) ? fromName : SUPPORTED_INPUT.has(fromType) ? fromType : ''
   if (!format) {
     Taro.showToast({ title: '仅支持 JPG、PNG', icon: 'none' })
     return null
@@ -77,145 +68,94 @@ async function toLocalImage(path: string, size: number, width?: number, height?:
   }
 }
 
+const modes = [
+  ['target_size', '按大小'],
+  ['quality', '按画质'],
+] as const
+const formats = OUTPUT_FORMATS.map((item) => [item.value, item.label] as const)
+const sizes = [
+  ['keep', '保持尺寸'],
+  ['scale', '按比例缩小'],
+  ['custom', '自定义像素'],
+] as const
+const presets = TARGET_PRESETS.map((kb) => [String(kb), kb === 1024 ? '1 MB' : kb + ' KB'] as const)
+
 export default function ImageCompressPage() {
   const [image, setImage] = useState<LocalImage | null>(null)
-  const [params, setParams] = useState<CompressParams>({
-    ...DEFAULT_PARAMS,
-    mode: 'quality',
-    quality: 75,
-  })
-  const [targetSource, setTargetSource] = useState<'preset' | 'custom'>('preset')
-  const [presetKb, setPresetKb] = useState(200)
-  const [customValue, setCustomValue] = useState('')
-  const [customUnit, setCustomUnit] = useState<SizeUnit>('KB')
-  const [busy, setBusy] = useState(false)
+  const [params, setParams] = useState<CompressParams>({ ...DEFAULT_PARAMS, quality: 75 })
+  const [target, setTarget] = useState(String(DEFAULT_PARAMS.target_size_value))
+  const [advanced, setAdvanced] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [job, setJob] = useState<CompressJob | null>(null)
-  const [resultPath, setResultPath] = useState('')
-  const cancelRef = useRef({ cancelled: false })
-  const runIdRef = useRef(0)
+  const [result, setResult] = useState<CompressResult | null>(null)
+  const [error, setError] = useState('')
+  const [progress, setProgress] = useState('')
+  const job = useRef<{ cancelled: boolean } | null>(null)
+  const busy = !!progress
+  const bySize = params.mode === 'target_size'
+  const submitParams = { ...params, target_size_value: Number(target) }
+  const invalid = image ? compressionError(image.size, submitParams) : ''
+  const png = image && resolveOutputFormat(image, params) === 'png'
+  const resultPath = result?.localPath
+  const preview = resultPath || image?.path
+  const overTarget = result && bySize && result.output.size_bytes > targetBytesOf(submitParams)
+  const step = result ? 2 : image ? 1 : 0
 
-  const resolvedTarget = useMemo(() => {
-    if (targetSource === 'preset') return presetToTarget(presetKb)
-    const n = Number(customValue)
-    return {
-      target_size_value: Number.isFinite(n) ? n : 0,
-      target_size_unit: customUnit,
-    }
-  }, [targetSource, presetKb, customValue, customUnit])
-
-  const targetBytes = useMemo(
-    () => targetToBytes(resolvedTarget.target_size_value, resolvedTarget.target_size_unit),
-    [resolvedTarget],
+  useEffect(
+    () => () => {
+      if (job.current) job.current.cancelled = true
+    },
+    [],
   )
 
-  const targetInvalid =
-    params.mode === 'target_size' &&
-    (!(resolvedTarget.target_size_value > 0) ||
-      targetBytes < 5 * 1024 ||
-      (!!image && targetBytes >= image.size))
-  const sizeInvalid =
-    params.size_mode === 'custom' &&
-    !(Number(params.custom_width) > 0 || Number(params.custom_height) > 0)
-
-  const canCompress = !!image && !busy && !targetInvalid && !sizeInvalid
-
-  const invalidateResult = () => {
-    setJob(null)
-    setResultPath('')
-  }
-
-  const patch = (partial: Partial<CompressParams>) => {
+  function patch(partial: Partial<CompressParams>) {
     setParams((prev) => ({ ...prev, ...partial }))
-    invalidateResult()
+    setError('')
   }
-
-  const onPick = async () => {
-    if (busy) return
-    const files = await chooseImages()
-    const file = files[0]
-    if (!file?.tempFilePath) return
-
-    const next = await toLocalImage(file.tempFilePath, file.size, file.width, file.height)
-    if (!next) return
-    setImage(next)
-    setJob(null)
-    setResultPath('')
-  }
-
-  const onCompress = async () => {
-    if (!image || !canCompress) return
-
-    const runId = runIdRef.current + 1
-    runIdRef.current = runId
-    cancelRef.current = { cancelled: false }
-    const signal = cancelRef.current
-    setBusy(true)
-    setResultPath('')
-    setJob({
-      status: 'processing',
-      progress: 0,
-      step_label: '准备中',
-      warnings: [],
-    })
-
+  async function onPick() {
+    if (busy || picking || saving) return
+    setPicking(true)
     try {
-      const submitParams: CompressParams = {
-        ...params,
-        ...(params.mode === 'target_size' ? resolvedTarget : {}),
+      const [file] = await chooseImages()
+      if (!file?.tempFilePath) return
+      const next = await toLocalImage(file.tempFilePath, file.size, file.width, file.height)
+      if (!next) return
+      setImage(next)
+      setResult(null)
+      setError('')
+      if (next.size <= 5 * 1024) patch({ mode: 'quality' })
+      else if (bySize && targetBytesOf(submitParams) >= next.size) {
+        setTarget(String(Math.max(5, Math.floor(next.size / 2048))))
+        patch({ target_size_unit: 'KB' })
       }
-
-      const result = await localCompress(image, submitParams, {
-        signal,
-        onProgress: (progress, stepLabel) => {
-          if (signal.cancelled || runIdRef.current !== runId) return
-          setJob({
-            status: 'processing',
-            progress,
-            step_label: stepLabel,
-            warnings: [],
-          })
-        },
-      })
-
-      if (runIdRef.current !== runId) return
-      if (signal.cancelled) {
-        setJob({ status: 'cancelled', progress: 0, error: '已取消', warnings: [] })
-        return
-      }
-
-      setResultPath(result.localPath)
-      setJob({
-        status: 'success',
-        progress: 100,
-        step_label: '完成',
-        result,
-        warnings: result.warnings || [],
-      })
-      Taro.showToast({ title: '压缩完成', icon: 'success' })
-    } catch (e: any) {
-      if (runIdRef.current !== runId) return
-      if (e instanceof CompressCancelledError || signal.cancelled) {
-        setJob({ status: 'cancelled', progress: 0, error: '已取消', warnings: [] })
-      } else {
-        setJob({
-          status: 'failed',
-          progress: 0,
-          error: e?.message || '压缩失败，请稍后重试',
-          warnings: [],
-        })
-      }
+    } catch {
+      Taro.showToast({ title: '选图失败，请重试', icon: 'none' })
     } finally {
-      if (runIdRef.current === runId) setBusy(false)
+      setPicking(false)
     }
   }
-
-  const onCancel = () => {
-    cancelRef.current.cancelled = true
-    runIdRef.current += 1
-    setBusy(false)
-    setJob({ status: 'cancelled', progress: 0, error: '已取消', warnings: [] })
-    Taro.showToast({ title: '已取消', icon: 'none' })
+  async function onCompress() {
+    if (!image || invalid || job.current || picking) return
+    const signal = { cancelled: false }
+    job.current = signal
+    setError('')
+    setProgress('准备中')
+    try {
+      const next = await localCompress(image, submitParams, {
+        signal,
+        onProgress: (n, label) => {
+          if (!signal.cancelled) setProgress(label + ' · ' + n + '%')
+        },
+      })
+      if (!signal.cancelled) setResult(next)
+    } catch (e) {
+      if (!signal.cancelled && !(e instanceof CompressCancelledError)) {
+        setError(e instanceof Error ? e.message : '压缩失败，请稍后重试')
+      }
+    } finally {
+      job.current = null
+      setProgress('')
+    }
   }
 
   const onSave = async () => {
@@ -249,306 +189,264 @@ export default function ImageCompressPage() {
     title: '图片压缩工具：本地处理，发图更省事',
   }))
 
+  const footer = busy ? (
+    <Action
+      minor
+      onClick={() => {
+        if (job.current) job.current.cancelled = true
+      }}
+    >
+      取消压缩
+    </Action>
+  ) : result ? (
+    <>
+      <Action minor disabled={picking || saving} onClick={() => setResult(null)}>
+        调整参数
+      </Action>
+      <Action disabled={picking || saving} onClick={onSave}>
+        {saving ? '保存中…' : '保存图片'}
+      </Action>
+    </>
+  ) : image ? (
+    <Action disabled={!!invalid || picking} onClick={onCompress}>
+      {error ? '重新压缩' : '开始压缩'}　→
+    </Action>
+  ) : null
+
   return (
-    <View className='shell'>
-      <NavigationBar title='图片压缩' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
-        <View className='page'>
-          <ToolIntroCard
-            title='本地压缩图片体积'
-            description='选图先进行内容安全检测，压缩在本地完成，结果可保存到相册。'
-          />
-
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>选择图片</Text>
-              <Text className='card__subtitle'>JPG / PNG</Text>
+    <>
+      <ToolkitPage
+        title='图片压缩'
+        footer={footer}
+        error={busy ? '' : invalid || error}
+        scrollKey={busy ? 'busy' : String(step)}
+      >
+        <View className='compress-steps'>
+          {['选图片', '调参数', '看结果'].map((label, i) => (
+            <View key={label} className={`compress-step ${step === i ? 'compress-active' : ''}`}>
+              <View className='compress-number'>{i + 1}</View>
+              <Text>{label}</Text>
             </View>
-            {image ? (
-              <View className={`preview-row ${busy ? 'is-disabled' : ''}`}>
-                <Image
-                  className='preview-thumb'
-                  src={image.path}
-                  mode='aspectFill'
-                  onClick={() => onPreview(image.path)}
-                />
-                <View className='preview-meta'>
-                  <Text className='preview-title'>原图已就绪</Text>
-                  <Text className='preview-desc'>
-                    {formatFileSize(image.size)}
-                    {image.width && image.height ? ` / ${image.width} × ${image.height}` : ''}
-                  </Text>
-                </View>
-                <View className='change-btn' onClick={onPick}>
-                  更换
-                </View>
-              </View>
-            ) : (
-              <View className='uploader' onClick={onPick}>
-                <View className='upload-icon'>＋</View>
-                <View>
-                  <Text className='upload-title'>选择一张图片</Text>
-                  <Text className='upload-desc'>支持从相册选择或直接拍照</Text>
-                </View>
-              </View>
+          ))}
+        </View>
+        {!image ? (
+          <>
+            <View className='compress-upload' hoverClass='kit-press' onClick={onPick}>
+              <Image className='compress-icon' src='/assets/icons/directory/photo.png' />
+              <Text className='kit-title'>{picking ? '正在选图…' : '选择一张图片'}</Text>
+              <Text className='kit-note'>从相册选择或拍照 · JPG / PNG · 最大 50 MB</Text>
+            </View>
+            <Text className='kit-note form-space'>
+              选图后会临时上传至微信云环境进行内容安全检测。压缩在本机完成。
+            </Text>
+          </>
+        ) : (
+          <>
+            {result && (
+              <Summary
+                label={
+                  overTarget
+                    ? '未达到目标大小'
+                    : result.output.size_bytes >= image.size
+                      ? '体积未减小'
+                      : '压缩后大小'
+                }
+                amount={formatBytes(result.output.size_bytes)}
+                items={[
+                  ['原图大小', formatBytes(image.size)],
+                  ['节省空间', result.ratio_reduced + '%'],
+                ]}
+              >
+                <Text className='form-detail'>
+                  {bySize ? '目标 ' + target + ' ' + params.target_size_unit : '按画质导出'} ·{' '}
+                  {result.output.format} · {result.output.width} × {result.output.height} px
+                </Text>
+              </Summary>
             )}
-          </View>
-
-          <View className='card'>
-            <Text className='card__title'>压缩设置</Text>
-
-            <View className='block'>
-              <Text className='setting-label'>压缩方式</Text>
-              <View className='chip-row'>
-                <View
-                  className={`chip ${params.mode === 'quality' ? 'is-active' : ''}`}
-                  onClick={() => !busy && patch({ mode: 'quality' })}
-                >
-                  <Text className='chip__title'>按质量</Text>
+            <View className='kit-card'>
+              {preview && (
+                <View className='compress-preview' onClick={() => onPreview(preview)}>
+                  <Image className='compress-image' src={preview} mode='aspectFit' />
+                  <Text className='compress-zoom'>点击放大</Text>
                 </View>
-                <View
-                  className={`chip ${params.mode === 'target_size' ? 'is-active' : ''}`}
-                  onClick={() => !busy && patch({ mode: 'target_size' })}
-                >
-                  <Text className='chip__title'>目标体积</Text>
-                </View>
-              </View>
-            </View>
-
-            {params.mode === 'quality' ? (
-              <View className='block'>
-                <Text className='setting-label'>质量 {params.quality}%</Text>
-                <Slider
-                  value={params.quality}
-                  min={20}
-                  max={95}
-                  step={1}
-                  activeColor='#1677ff'
-                  backgroundColor='#f2f3f5'
-                  blockSize={22}
-                  disabled={busy}
-                  onChange={(e) => patch({ quality: Number(e.detail.value) })}
-                />
-              </View>
-            ) : (
-              <View className='block'>
-                <Text className='setting-label'>目标大小</Text>
-                <View className='chip-row'>
-                  {TARGET_PRESETS.map((v) => {
-                    const label = v >= 1024 ? '1MB' : `${v}KB`
-                    const active = targetSource === 'preset' && presetKb === v
-                    return (
-                      <View
-                        key={v}
-                        className={`chip ${active ? 'is-active' : ''}`}
-                        onClick={() => {
-                          if (busy) return
-                          setPresetKb(v)
-                          setTargetSource('preset')
-                          setCustomValue('')
-                          invalidateResult()
-                        }}
-                      >
-                        <Text className='chip__title'>{label}</Text>
-                      </View>
-                    )
-                  })}
-                </View>
-                <View className='custom-row'>
-                  <Input
-                    className='field-input custom-input'
-                    type='digit'
-                    value={customValue}
-                    placeholder='自定义数值'
-                    disabled={busy}
-                    onInput={(e) => {
-                      const next = e.detail.value.trim()
-                      setCustomValue(next)
-                      setTargetSource(next ? 'custom' : 'preset')
-                      invalidateResult()
-                    }}
-                  />
-                  <View className='unit-row'>
-                    {(['KB', 'MB'] as const).map((unit) => (
-                      <View
-                        key={unit}
-                        className={`chip unit-chip ${customUnit === unit ? 'is-active' : ''}`}
-                        onClick={() => {
-                          if (busy) return
-                          setCustomUnit(unit)
-                          if (customValue.trim()) setTargetSource('custom')
-                          invalidateResult()
-                        }}
-                      >
-                        <Text className='chip__title'>{unit}</Text>
-                      </View>
-                    ))}
+              )}
+              <View className='form-row'>
+                <Text className='compress-name'>{result ? '压缩后预览' : image.name}</Text>
+                {!busy && !saving && (
+                  <View className='kit-link' onClick={onPick}>
+                    {picking ? '选图中…' : '重新选图'}
                   </View>
-                </View>
+                )}
               </View>
-            )}
-
-            <View className='block'>
-              <Text className='setting-label'>输出格式</Text>
-              <View className='chip-row'>
-                {OUTPUT_FORMATS.map((item) => (
-                  <View
-                    key={item.value}
-                    className={`chip ${params.output_format === item.value ? 'is-active' : ''}`}
-                    onClick={() => !busy && patch({ output_format: item.value })}
-                  >
-                    <Text className='chip__title'>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            <View className='block'>
-              <Text className='setting-label'>图片尺寸</Text>
-              <View className='chip-row'>
-                {([
-                  ['keep', '保持尺寸'],
-                  ['scale', '按比例缩小'],
-                  ['custom', '自定义像素'],
-                ] as const).map(([value, label]) => (
-                  <View
-                    key={value}
-                    className={`chip ${params.size_mode === value ? 'is-active' : ''}`}
-                    onClick={() => !busy && patch({ size_mode: value })}
-                  >
-                    <Text className='chip__title'>{label}</Text>
-                  </View>
-                ))}
-              </View>
-
-              {params.size_mode === 'scale' ? (
-                <View className='chip-row sub-setting'>
-                  {SCALE_PRESETS.map((value) => (
-                    <View
-                      key={value}
-                      className={`chip ${params.scale_percent === value ? 'is-active' : ''}`}
-                      onClick={() => !busy && patch({ scale_percent: value })}
-                    >
-                      <Text className='chip__title'>{value}%</Text>
-                    </View>
-                  ))}
+              {result ? (
+                <View className='kit-link' onClick={() => onPreview(image.path)}>
+                  查看原图　→
                 </View>
-              ) : null}
-
-              {params.size_mode === 'custom' ? (
-                <View className='custom-size-block'>
-                  <View className='custom-row'>
-                    <Input
-                      className='field-input custom-input'
-                      type='number'
-                      value={params.custom_width ? String(params.custom_width) : ''}
-                      placeholder='宽度（可留空）'
-                      disabled={busy}
-                      onInput={(e) =>
-                        patch({ custom_width: e.detail.value ? Number(e.detail.value) : null })
-                      }
-                    />
-                    <Text className='size-separator'>×</Text>
-                    <Input
-                      className='field-input custom-input'
-                      type='number'
-                      value={params.custom_height ? String(params.custom_height) : ''}
-                      placeholder='高度（可留空）'
-                      disabled={busy}
-                      onInput={(e) =>
-                        patch({ custom_height: e.detail.value ? Number(e.detail.value) : null })
-                      }
-                    />
-                  </View>
-                  <View
-                    className={`aspect-toggle ${params.lock_aspect ? 'is-active' : ''}`}
-                    onClick={() => !busy && patch({ lock_aspect: !params.lock_aspect })}
-                  >
-                    {params.lock_aspect ? '✓ ' : ''}保持原图比例
-                  </View>
-                  {sizeInvalid ? <Text className='hint'>宽度和高度至少填写一个</Text> : null}
-                </View>
-              ) : null}
-            </View>
-
-            <View
-              className={`primary-btn ${!canCompress ? 'is-disabled' : ''}`}
-              onClick={onCompress}
-            >
-              {busy ? '压缩中…' : '开始压缩'}
+              ) : (
+                <Text className='kit-note'>
+                  {formatBytes(image.size)}{' '}
+                  {image.width && image.height ? ' · ' + image.width + ' × ' + image.height + ' px' : ''} ·{' '}
+                  {image.format}
+                </Text>
+              )}
             </View>
             {busy ? (
-              <View className='cancel-link' onClick={onCancel}>
-                取消
-              </View>
-            ) : null}
-          </View>
-
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>压缩结果</Text>
-              <Text className='card__subtitle'>
-                {job?.status === 'success' && job.result
-                  ? `节省 ${job.result.ratio_reduced}%`
-                  : busy
-                    ? `${job?.progress || 0}%`
-                    : '待压缩'}
-              </Text>
-            </View>
-
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>原图</Text>
-                <Text className='compare-value'>{image ? formatFileSize(image.size) : '--'}</Text>
-                <Text className='compare-sub'>
-                  {image?.width && image?.height ? `${image.width} × ${image.height}` : '--'}
+              <Text className='compress-progress'>{progress}</Text>
+            ) : result ? (
+              <>
+                {result.warnings.map((warning) => (
+                  <Text key={warning} className='kit-error'>
+                    {warning}
+                  </Text>
+                ))}
+                {(result.message || overTarget) && (
+                  <Text className='kit-error'>
+                    {result.message || '文件略大于目标，可调低目标大小或缩小尺寸后重试。'}
+                  </Text>
+                )}
+                <Text className='kit-note'>
+                  耗时 {formatDuration(result.elapsed_ms)} · 保存后可在手机相册中查看。
                 </Text>
-              </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>压缩后</Text>
-                <Text className='compare-value'>
-                  {job?.result ? formatBytes(job.result.output.size_bytes) : '--'}
-                </Text>
-                <Text className='compare-sub'>
-                  {job?.result ? `${job.result.output.width} × ${job.result.output.height}` : '--'}
-                </Text>
-              </View>
-            </View>
-
-            {resultPath ? (
-              <Image
-                className='result-preview'
-                src={resultPath}
-                mode='aspectFit'
-                onClick={() => onPreview(resultPath)}
-              />
+              </>
             ) : (
-              <Text className='result-empty'>选择图片并压缩后，这里会显示对比与预览。</Text>
+              <>
+                <Text className='form-section'>压缩方式</Text>
+                <View className='kit-card'>
+                  <Options options={modes} value={params.mode} onChange={(mode) => patch({ mode })} />
+                  {bySize ? (
+                    <>
+                      <View className='form-row'>
+                        <Text>目标大小</Text>
+                        <Input
+                          className='form-input'
+                          type='digit'
+                          maxlength={10}
+                          value={target}
+                          placeholder='请输入'
+                          onInput={(event) => {
+                            setTarget(event.detail.value)
+                            setError('')
+                          }}
+                        />
+                        <View className='compress-unit'>
+                          <Options
+                            options={
+                              [
+                                ['KB', 'KB'],
+                                ['MB', 'MB'],
+                              ] as const
+                            }
+                            value={params.target_size_unit}
+                            onChange={(unit) => patch({ target_size_unit: unit })}
+                          />
+                        </View>
+                      </View>
+                      <Options
+                        chips
+                        options={presets}
+                        value={String(targetBytesOf(submitParams) / 1024)}
+                        onChange={(kb) => {
+                          setTarget(kb === '1024' ? '1' : kb)
+                          patch({ target_size_unit: kb === '1024' ? 'MB' : 'KB' })
+                        }}
+                      />
+                      <Text className='kit-note form-space'>
+                        目标至少 5 KB 且需小于原图。压缩时可能缩小尺寸，请核对最终大小。
+                      </Text>
+                    </>
+                  ) : png ? (
+                    <Text className='kit-note form-space'>
+                      PNG 不支持调整画质，请缩小尺寸或切换为 JPG。
+                    </Text>
+                  ) : (
+                    <>
+                      <View className='form-row'>
+                        <Text>画质</Text>
+                        <Text>{params.quality}%</Text>
+                      </View>
+                      <Slider
+                        value={params.quality}
+                        min={20}
+                        max={95}
+                        step={1}
+                        activeColor='#1761dd'
+                        blockSize={22}
+                        onChange={(event) => patch({ quality: Number(event.detail.value) })}
+                      />
+                    </>
+                  )}
+                </View>
+                <View className='kit-card'>
+                  <View className='form-row' onClick={() => setAdvanced(!advanced)}>
+                    <Text className='compress-name'>格式与尺寸</Text>
+                    <Text className='kit-note'>
+                      {params.output_format === 'keep' ? '原格式' : params.output_format.toUpperCase()} ·{' '}
+                      {params.size_mode === 'custom'
+                        ? '自定义'
+                        : params.size_mode === 'scale'
+                          ? params.scale_percent + '%'
+                          : '100%'}
+                    </Text>
+                    <Text className='kit-link'>{advanced ? '收起' : '展开'}</Text>
+                  </View>
+                  {advanced && (
+                    <>
+                      <Options
+                        options={formats}
+                        value={params.output_format}
+                        onChange={(output_format) => patch({ output_format })}
+                      />
+                      <View className='form-space'>
+                        <Options
+                          options={sizes}
+                          value={params.size_mode}
+                          onChange={(size_mode) => patch({ size_mode })}
+                        />
+                      </View>
+                      {params.size_mode === 'scale' && (
+                        <Options
+                          chips
+                          value={String(params.scale_percent)}
+                          options={SCALE_PRESETS.map((n) => [String(n), n + '%'] as const)}
+                          onChange={(v) => patch({ scale_percent: Number(v) })}
+                        />
+                      )}
+                      {params.size_mode === 'custom' && (
+                        <>
+                          <Field
+                            integer
+                            label='宽度'
+                            unit='px'
+                            value={String(params.custom_width ?? '')}
+                            placeholder='可留空'
+                            onChange={(v) => patch({ custom_width: v ? Number(v) : null })}
+                          />
+                          <Field
+                            integer
+                            label='高度'
+                            unit='px'
+                            value={String(params.custom_height ?? '')}
+                            placeholder='可留空'
+                            onChange={(v) => patch({ custom_height: v ? Number(v) : null })}
+                          />
+                          <View
+                            className='kit-link form-space'
+                            onClick={() => patch({ lock_aspect: !params.lock_aspect })}
+                          >
+                            {params.lock_aspect ? '☑' : '☐'} 保持原图比例
+                          </View>
+                          <Text className='kit-note'>只填写一边时自动等比缩放，最长边限制为 4096 px。</Text>
+                        </>
+                      )}
+                    </>
+                  )}
+                </View>
+              </>
             )}
-
-            {job?.result?.message ? <Text className='hint'>{job.result.message}</Text> : null}
-            {job?.status === 'failed' ? <Text className='hint'>{job.error}</Text> : null}
-            {job?.result ? (
-              <Text className='hint'>耗时 {formatDuration(job.result.elapsed_ms)}</Text>
-            ) : null}
-
-            <MediaResultActions
-              available={Boolean(resultPath)}
-              busy={saving}
-              title={resultPath ? '压缩图已生成' : '生成后可以保存到相册'}
-              desc='压缩结果在本地生成'
-              onSave={onSave}
-            />
-          </View>
-
-          <Canvas
-            type='2d'
-            id='compressCanvas'
-            canvasId='compressCanvas'
-            className='hidden-canvas'
-          />
-        </View>
-      </ScrollView>
-    </View>
+          </>
+        )}
+      </ToolkitPage>
+      <Canvas type='2d' id='compressCanvas' canvasId='compressCanvas' className='compress-canvas' />
+    </>
   )
 }

@@ -1,175 +1,229 @@
-import { useMemo, useState } from 'react'
-import { Input, ScrollView, Text, View } from '@tarojs/components'
-import { useLoad } from '@tarojs/taro'
-
-import NavigationBar from '@/components/NavigationBar'
-import ToolCard from '@/components/ToolCard'
+import { useState } from 'react'
+import { Image, Input, Text, View } from '@tarojs/components'
+import Taro, { useLoad } from '@tarojs/taro'
+import { ToolkitPage, Action } from '@/components/Toolkit'
 import { openTool } from '@/utils/navigate'
-import { searchTools, type ToolItem } from '@/utils/tool-catalog'
-
+import {
+  defaultShortcuts,
+  toolCatalog,
+  searchTools,
+  toolGroups,
+  topicCards,
+  type ToolItem,
+} from '@/utils/tool-catalog'
+import { loadShortcuts, saveShortcuts, shortcutLimit } from '@/utils/shortcuts'
 import './search.scss'
 
-const SEARCH_GROUP_MAP: Record<string, string> = {
-  restaurant: '经营测算',
-  mortgage: '财务社保',
-  salary: '财务社保',
-  'retirement-pension': '财务社保',
-  'retirement-age': '财务社保',
-  compound: '理财计算',
-  'price-compare': '日常计算',
-  converter: '日常计算',
-  'date-diff': '日常计算',
-  'shelf-life': '日常计算',
-  relationship: '生活辅助',
-  'choice-helper': '生活辅助',
-  'poker-ledger': '棋牌记账',
-}
+const allGroups = [...toolGroups, { title: '使用指南', items: topicCards }]
+const categories = ['', ...toolGroups.map((group) => group.title)]
 
-const SEARCH_GROUP_ORDER = [
-  '财务社保',
-  '日常计算',
-  '图片处理',
-  '视频处理',
-  '生活健康',
-  '生活辅助',
-  '理财计算',
-  '经营测算',
-  '棋牌记账',
-  '生活娱乐',
-  '民生服务',
-  '使用指南',
-]
-
-const SEARCH_ITEM_ORDER: Record<string, number> = {
-  'national-service-platform': 0,
-  'social-security-card': 1,
-  'service-12333': 2,
-  'pelvic-floor': 0,
-  bmi: 1,
-  bmr: 2,
-}
-
-const SUGGESTIONS = ['社保', '图片处理', '生活健康', '餐饮开店']
-
-function getDisplayGroup(item: ToolItem) {
-  return SEARCH_GROUP_MAP[item.id] || item.category || '其他工具'
-}
-
-function groupResults(results: ToolItem[]) {
-  const groupMap: Record<string, { category: string; items: ToolItem[] }> = {}
-  const groups: { category: string; items: ToolItem[] }[] = []
-
-  results.forEach((item) => {
-    const category = getDisplayGroup(item)
-    if (!groupMap[category]) {
-      groupMap[category] = { category, items: [] }
-      groups.push(groupMap[category])
-    }
-    groupMap[category].items.push(item)
-  })
-
-  groups.forEach((group) => {
-    group.items.sort((left, right) => {
-      const leftOrder = SEARCH_ITEM_ORDER[left.id] ?? 100
-      const rightOrder = SEARCH_ITEM_ORDER[right.id] ?? 100
-      return leftOrder - rightOrder
-    })
-  })
-
-  return groups.sort((left, right) => {
-    const li = SEARCH_GROUP_ORDER.indexOf(left.category)
-    const ri = SEARCH_GROUP_ORDER.indexOf(right.category)
-    return (li === -1 ? 999 : li) - (ri === -1 ? 999 : ri)
-  })
+function decode(value = '') {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
 }
 
 export default function SearchPage() {
-  const [inputValue, setInputValue] = useState('')
-  const [queryText, setQueryText] = useState('')
-
+  const [keyword, setKeyword] = useState('')
+  const [category, setCategory] = useState('')
+  const [focus, setFocus] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState<string[]>([])
   useLoad((options) => {
-    const keyword = decodeURIComponent(options.keyword || '')
-    setInputValue(keyword)
-    setQueryText(keyword.trim())
+    const group = decode(options.group)
+    setCategory(categories.includes(group) ? group : '')
+    setKeyword(decode(options.keyword))
+    setFocus(options.focus === '1')
+    if (options.edit === '1') {
+      setEditing(true)
+      setDraft(loadShortcuts().map((tool) => tool.id))
+    }
   })
 
-  const groupedResults = useMemo(
-    () => groupResults(searchTools(queryText)),
-    [queryText],
-  )
+  const query = keyword.trim()
+  const groups = editing ? toolGroups : allGroups
+  const results = query ? searchTools(query).filter((item) => !editing || item.type === 'tool') : []
 
-  const applyKeyword = (value: string) => {
-    const next = (value || '').trim()
-    setInputValue(next)
-    setQueryText(next)
+  function search(value: string) {
+    setKeyword(value)
+    setCategory('')
   }
 
-  return (
-    <View className='shell'>
-      <NavigationBar title='搜索工具' background='var(--s-1-weak, #f5f7fa)' />
-      <View className='search-bar'>
+  function toggle(id: string) {
+    if (draft.includes(id)) setDraft(draft.filter((key) => key !== id))
+    else if (draft.length === shortcutLimit)
+      Taro.showToast({ title: '已选满 8 个，请先取消一个', icon: 'none' })
+    else setDraft([...draft, id])
+  }
+
+  function finish() {
+    try {
+      saveShortcuts(draft)
+    } catch {
+      Taro.showToast({ title: '保存失败，请检查本机存储后重试', icon: 'none' })
+      return
+    }
+    if (Taro.getCurrentPages().length > 1) Taro.navigateBack()
+    else Taro.reLaunch({ url: '/pages/index/index' })
+  }
+
+  function rows(items: ToolItem[]) {
+    return (
+      <View className='directory-list'>
+        {items.map((item) => {
+          const selected = draft.includes(item.id)
+          return (
+            <View
+              key={item.id}
+              className='directory-row'
+              hoverClass='kit-press'
+              onClick={() =>
+                editing
+                  ? toggle(item.id)
+                  : openTool({ name: item.title, path: item.path, shortLink: item.shortLink })
+              }
+            >
+              <Image className='directory-icon' src={item.iconImage} mode='aspectFit' />
+              <View className='directory-copy'>
+                <Text className='directory-name'>{item.title}</Text>
+                <Text className='kit-note'>{item.desc}</Text>
+              </View>
+              {editing ? (
+                <View className={`directory-mark ${selected ? 'directory-active' : ''}`}>
+                  {selected ? '✓' : '＋'}
+                </View>
+              ) : (
+                <Text className='kit-note'>{item.shortLink ? '小程序 ↗' : '〉'}</Text>
+              )}
+            </View>
+          )
+        })}
+      </View>
+    )
+  }
+
+  const header = (
+    <View className='directory-header'>
+      <View className='directory-search'>
+        <Image className='directory-lens' src='/assets/icons/directory/search.png' />
         <Input
           className='search-input'
+          placeholder='搜索名称、分类或用途'
           type='text'
           confirmType='search'
-          placeholder='搜索工具名称、分类或关键词'
-          value={inputValue}
-          onInput={(e) => {
-            const value = e.detail.value || ''
-            setInputValue(value)
-            setQueryText(value.trim())
-          }}
-          onConfirm={(e) => applyKeyword(e.detail.value)}
+          focus={focus}
+          onBlur={() => setFocus(false)}
+          value={keyword}
+          onInput={(e) => search(e.detail.value)}
+          onConfirm={(e) => search(e.detail.value)}
         />
+        {!!keyword && (
+          <View
+            className='directory-clear'
+            onClick={() => {
+              search('')
+              setFocus(true)
+            }}
+          >
+            ×
+          </View>
+        )}
       </View>
+      {editing ? (
+        <View className='directory-selected'>
+          <View className='directory-heading'>
+            <Text className='kit-title'>
+              已选 {draft.length}/{shortcutLimit}
+            </Text>
+            <Text className='kit-note'>点标签可移除</Text>
+          </View>
+          <View className='directory-tags'>
+            {draft.map((id) => {
+              const tool = toolCatalog.find((item) => item.id === id)
+              return (
+                <View key={id} className='directory-tag' onClick={() => toggle(id)}>
+                  {tool?.shortTitle || tool?.title} ×
+                </View>
+              )
+            })}
+            {!draft.length && <Text className='kit-note'>请从下方选择至少一个工具</Text>}
+          </View>
+        </View>
+      ) : (
+        !query && (
+          <View className='directory-filters'>
+            {categories.map((name) => (
+              <View
+                key={name || 'all'}
+                className={`directory-filter ${category === name ? 'directory-active' : ''}`}
+                onClick={() => setCategory(name)}
+              >
+                {name || '全部'}
+              </View>
+            ))}
+          </View>
+        )
+      )}
+    </View>
+  )
+  const footer = editing && (
+    <>
+      <Action minor onClick={() => setDraft(defaultShortcuts)}>
+        恢复默认
+      </Action>
+      <Action disabled={!draft.length} onClick={finish}>
+        完成 · {draft.length}/{shortcutLimit}
+      </Action>
+    </>
+  )
 
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
-        <View className='page'>
-          {!queryText ? (
-            <View className='suggest-block'>
-              <Text className='suggest-title'>试试这些</Text>
-              <View className='suggest-list'>
-                {SUGGESTIONS.map((keyword) => (
-                  <View key={keyword} className='suggest-chip' onClick={() => applyKeyword(keyword)}>
-                    <Text>{keyword}</Text>
+  return (
+    <ToolkitPage
+      title={editing ? '编辑常用工具' : query ? '搜索工具' : '全部工具'}
+      header={header}
+      footer={footer}
+      scrollKey={query || category || 'all'}
+    >
+      {query ? (
+        <>
+          <View className='directory-heading'>
+            <Text className='kit-title'>搜索结果　{results.length}</Text>
+          </View>
+          {results.length ? (
+            rows(results)
+          ) : (
+            <View className='directory-empty'>
+              <Image className='directory-icon' src='/assets/icons/directory/search.png' />
+              <Text className='kit-title'>没有找到相关工具</Text>
+              <Text className='kit-note'>试试更短的关键词，或按用途浏览</Text>
+              <View className='directory-tags'>
+                {['图片', '月供', '记账'].map((word) => (
+                  <View key={word} className='directory-tag' onClick={() => search(word)}>
+                    {word}
                   </View>
                 ))}
               </View>
-            </View>
-          ) : null}
-
-          {groupedResults.length === 0 ? (
-            <View className='empty'>
-              <Text className='empty__title'>没有找到相关工具</Text>
-              <Text className='empty__desc'>换个关键词，或返回首页看看热门入口</Text>
-            </View>
-          ) : (
-            groupedResults.map((group) => (
-              <View key={group.category} className='result-group'>
-                <Text className='result-group__title'>
-                  {group.category}
-                  <Text className='result-group__count'> {group.items.length}</Text>
-                </Text>
-                <View className='tool-grid'>
-                  {group.items.map((item) => (
-                    <ToolCard
-                      key={item.id}
-                      item={item}
-                      onClick={() =>
-                        openTool({
-                          name: item.title,
-                          path: item.path,
-                          shortLink: item.shortLink,
-                        })
-                      }
-                    />
-                  ))}
-                </View>
+              <View className='kit-link' onClick={() => search('')}>
+                查看全部工具
               </View>
-            ))
+            </View>
           )}
-        </View>
-      </ScrollView>
-    </View>
+        </>
+      ) : (
+        groups
+          .filter((group) => !category || group.title === category)
+          .map((group) => (
+            <View key={group.title}>
+              <View className='directory-heading'>
+                <Text className='kit-title'>{group.title}</Text>
+                <Text className='kit-note'>{group.items.length}</Text>
+              </View>
+              {rows(group.items)}
+            </View>
+          ))
+      )}
+    </ToolkitPage>
   )
 }

@@ -1,3 +1,21 @@
+import type { CompressParams } from '@/types/compress'
+import { targetBytesOf } from '@/services/localCompress'
+
+export function compressionError(originalBytes: number, params: CompressParams) {
+  if (params.mode === 'target_size') {
+    const bytes = targetBytesOf(params)
+    if (!Number.isFinite(bytes) || bytes < 5 * 1024) return '目标大小至少为 5 KB'
+    if (bytes >= originalBytes) return '目标大小应小于原图，可降低目标或改用按画质压缩'
+  }
+  if (params.size_mode === 'custom') {
+    const edges = [params.custom_width, params.custom_height].filter(edge => edge != null)
+    if (!edges.length || edges.some(edge => !Number.isInteger(edge) || Number(edge) <= 0)) {
+      return '请至少填写宽度或高度中的一项，像素值应为正整数'
+    }
+  }
+  return ''
+}
+
 export type ImageFormat = 'jpg' | 'png' | 'webp' | 'auto'
 
 export function normalizeImageFormat(value: string): ImageFormat {

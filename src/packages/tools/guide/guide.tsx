@@ -10,12 +10,12 @@ const quickSteps = [
   {
     number: '1',
     title: '先找到工具',
-    desc: '首页可以直接点主推或热门工具。没看到想要的，就点搜索框，输入“压缩、长图、房贷、日期”等关键词。',
+    desc: '首页点常用工具或按分类查找，也能搜索“压缩、房贷”等关键词。点「编辑」选择 1 至 8 个常用工具，点「完成」后保存在本机。',
   },
   {
     number: '2',
     title: '按页面提示填写',
-    desc: '需要图片就先选图片，需要计算就填写数字。带“可选”的内容可以先不填，必填内容没填完时按钮会保持灰色。',
+    desc: '需要图片就先选图片，需要计算就填写数字。带“可选”的内容可以先不填，如有提示，请先补齐或修改输入。',
   },
   {
     number: '3',
@@ -50,12 +50,12 @@ const categoryTips = [
     desc: '适合压缩文件、调整尺寸、加水印、拼接长图、切九宫格和生成二维码。处理前先看清格式、尺寸和数量提示。',
   },
   {
-    title: '生活计算',
+    title: '财务社保与日常计算',
     desc: '适合快速估算房贷、工资、养老金、日期和商品单价。结果用于参考，实际金额和政策口径以官方信息为准。',
   },
   {
-    title: '日常小助手',
-    desc: '选择困难、单位换算、校准尺子和打牌记账都在搜索页里。直接搜索名称会比翻列表更快。',
+    title: '休闲娱乐与生活健康',
+    desc: '选择困难和打牌记账可以在休闲娱乐里找到。盆底肌训练、BMI 和基础代谢率在生活健康里。',
   },
   {
     title: '官方服务入口',
@@ -98,7 +98,7 @@ export default function GuidePage() {
 
   return (
     <View className='shell'>
-      <NavigationBar title='新手必读' background='var(--s-1-weak, #f5f7fa)' />
+      <NavigationBar title='新手指南' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
           <ToolIntroCard

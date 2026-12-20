@@ -43,6 +43,7 @@ export default function NavigationBar({
   color = 'var(--c-33, #1f2329)',
   back = true,
   homeButton = false,
+  children,
 }: NavigationBarProps) {
   const layout = useMemo(() => readLayout(), [])
   const [showBack, setShowBack] = useState(false)
@@ -74,18 +75,24 @@ export default function NavigationBar({
         className={`nav-bar__inner ${layout.ios ? 'ios' : 'android'}`}
         style={`color: ${color}; background: ${background}; ${layout.innerPaddingRight}; ${layout.safeAreaTop};`}
       >
-        <View className='nav-bar__left' style={layout.leftWidth}>
-          {showBack ? (
-            <View className='nav-bar__btn' onClick={onBack} hoverClass='nav-bar__btn--active'>
-              <View className='nav-bar__back-icon' />
-            </View>
-          ) : null}
-          {showHome ? (
-            <View className='nav-bar__btn nav-bar__home' onClick={onHome} hoverClass='nav-bar__btn--active'>
-              <Text className='nav-bar__home-text'>首页</Text>
-            </View>
-          ) : null}
-        </View>
+        {children || (
+          <View className='nav-bar__left' style={layout.leftWidth}>
+            {showBack ? (
+              <View className='nav-bar__btn' onClick={onBack} hoverClass='nav-bar__btn--active'>
+                <View className='nav-bar__back-icon' />
+              </View>
+            ) : null}
+            {showHome ? (
+              <View
+                className='nav-bar__btn nav-bar__home'
+                onClick={onHome}
+                hoverClass='nav-bar__btn--active'
+              >
+                <Text className='nav-bar__home-text'>首页</Text>
+              </View>
+            ) : null}
+          </View>
+        )}
         <View className='nav-bar__center'>
           {title ? <Text className='nav-bar__title'>{title}</Text> : null}
         </View>
