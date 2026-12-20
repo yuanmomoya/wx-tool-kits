@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Image, Text, View } from '@tarojs/components'
+import { Image, Swiper, SwiperItem, Text, View } from '@tarojs/components'
 import Taro, { useDidShow, useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import { ToolkitPage } from '@/components/Toolkit'
 import { openTool } from '@/utils/navigate'
-import { trainingTool, toolGroups, topicCards, type ToolItem } from '@/utils/tool-catalog'
+import { featuredTools, toolGroups, topicCards, type ToolItem } from '@/utils/tool-catalog'
 import { loadShortcuts } from '@/utils/shortcuts'
 import './index.scss'
 
@@ -26,6 +26,45 @@ function directory(query = '') {
   Taro.navigateTo({ url: '/pages/search/search' + query })
 }
 
+function FeaturedCarousel() {
+  const [active, setActive] = useState(0)
+  return (
+    <View className='home-hero'>
+      <Swiper
+        className='home-slides'
+        autoplay
+        circular
+        interval={4000}
+        duration={450}
+        current={active}
+        onChange={(event) => setActive(event.detail.current)}
+      >
+        {featuredTools.map(({ tool, art, caption, action }) => (
+          <SwiperItem key={tool.id}>
+            <View className='home-banner' hoverClass='kit-press' onClick={() => open(tool)}>
+              <Image
+                className='home-scenery'
+                src={`/assets/icons/directory/${art}.jpg`}
+                mode='scaleToFill'
+              />
+              <View className='home-copy'>
+                <Text className='home-title'>{tool.shortTitle || tool.title}</Text>
+                <Text className='home-desc'>{caption}</Text>
+                <View className='home-start'>{action}　→</View>
+              </View>
+            </View>
+          </SwiperItem>
+        ))}
+      </Swiper>
+      <View className='home-dots'>
+        {featuredTools.map(({ tool }, index) => (
+          <View key={tool.id} className={index === active ? 'home-dot home-current' : 'home-dot'} />
+        ))}
+      </View>
+    </View>
+  )
+}
+
 export default function IndexPage() {
   const [quick, setQuick] = useState(loadShortcuts)
   useDidShow(() => setQuick(loadShortcuts()))
@@ -39,14 +78,7 @@ export default function IndexPage() {
         <Image className='directory-lens' src='/assets/icons/directory/search.png' />
         <Text>搜索工具，试试「证件照」</Text>
       </View>
-      <View className='home-hero' hoverClass='kit-press' onClick={() => open(trainingTool)}>
-        <Image className='home-scenery' src='/assets/icons/directory/landscape.jpg' mode='aspectFill' />
-        <View className='home-copy'>
-          <Text className='home-title'>{trainingTool.title}</Text>
-          <Text className='home-desc'>每天 10 分钟，跟着节奏练习</Text>
-          <View className='home-start'>去训练　→</View>
-        </View>
-      </View>
+      <FeaturedCarousel />
       <View className='home-heading'>
         <Text className='kit-title'>常用工具</Text>
         <View className='kit-link' onClick={() => directory('?edit=1')}>

@@ -3,11 +3,11 @@ import { Image, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useDidHide, useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
+import morning from './assets/morning.jpg'
 import soundOffIcon from './assets/sound-off.png'
 import soundOnIcon from './assets/sound-on.png'
 import { PHASE_CUES } from './cues'
 import {
-  SESSION_LABEL,
   SESSION_MS,
   buildWaveWindow,
   createSession,
@@ -33,25 +33,29 @@ type CueAudio = {
   play: () => void
   destroy: () => void
 }
-const WAVE_HEIGHT = 150
-const WAVE_DONE = '#24342c'
-const WAVE_AHEAD = '#e4e1dc'
-
-function useWaveWidth() {
-  const [width, setWidth] = useState(311)
-  useEffect(() => {
-    try {
-      const info = Taro.getWindowInfo?.() || Taro.getSystemInfoSync()
-      const windowWidth = info.windowWidth || 375
-      setWidth(Math.max(240, Math.round(windowWidth - 64)))
-    } catch {
-      setWidth(311)
-    }
-  }, [])
-  return width
-}
-
+const WAVE_DONE = '#1969e5'
+const WAVE_AHEAD = '#b7d7fb'
 const WAVE_STROKE = 4
+
+function useWaveSize() {
+  const [size, setSize] = useState({ width: 300, height: 104 })
+  useEffect(() => {
+    const measure = () => {
+      Taro.createSelectorQuery()
+        .select('.wave-plot')
+        .boundingClientRect((rect) => {
+          if (!Array.isArray(rect) && rect?.width && rect.height) {
+            setSize({ width: rect.width, height: rect.height })
+          }
+        })
+        .exec()
+    }
+    Taro.nextTick(measure)
+    Taro.onWindowResize?.(measure)
+    return () => Taro.offWindowResize?.(measure)
+  }, [])
+  return size
+}
 
 function segmentStyle(segment: WaveLayoutSegment) {
   const dx = segment.x2 - segment.x1
@@ -71,9 +75,9 @@ function segmentStyle(segment: WaveLayoutSegment) {
 function WaveLines({ segments, color }: { segments: WaveLayoutSegment[]; color: string }) {
   return (
     <>
-      {segments.map((segment) => (
+      {segments.map((segment, index) => (
         <View
-          key={`${color}-${segment.x1}-${segment.y1}-${segment.x2}-${segment.y2}`}
+          key={index}
           className='wave-seg'
           style={{ ...segmentStyle(segment), backgroundColor: color }}
         />
@@ -104,14 +108,15 @@ function splitWave(segments: WaveLayoutSegment[], cut: number) {
 }
 
 function Waveform({ samples, progress }: { samples: WaveSample[]; progress: number }) {
-  const width = useWaveWidth()
+  const { width, height } = useWaveSize()
   const drawn = useMemo(() => {
-    const layout = layoutWave(samples, progress, width, WAVE_HEIGHT)
+    const layout = layoutWave(samples, progress, width, height)
     return { ...layout, ...splitWave(layout.segments, layout.head.x) }
-  }, [samples, progress, width])
+  }, [samples, progress, width, height])
   return (
-    <View className='wave-plot' style={{ height: `${WAVE_HEIGHT}px` }}>
-      <View className='wave-baseline' style={{ top: `${drawn.baseline}px` }} />
+    <View className='wave-plot'>
+      <View className='wave-guide' style={{ top: `${drawn.peak}px` }} />
+      <View className='wave-guide' style={{ top: `${drawn.baseline}px` }} />
       <WaveLines segments={drawn.ahead} color={WAVE_AHEAD} />
       <WaveLines segments={drawn.done} color={WAVE_DONE} />
       <View className='wave-head' style={{ left: `${drawn.head.x}px`, top: `${drawn.head.y}px` }} />
@@ -135,7 +140,10 @@ export default function PelvicFloorPage() {
   const audioRef = useRef<CueAudio | null>(null)
   const snapshot = getStateAt(elapsedMs, session)
   const wave = useMemo(
-    () => (screen === 'ready' ? previewWave(session) : buildWaveWindow(elapsedMs, session)),
+    () =>
+      screen === 'ready' || screen === 'countdown'
+        ? previewWave(session)
+        : buildWaveWindow(elapsedMs, session),
     [screen, elapsedMs, session],
   )
 
@@ -193,7 +201,7 @@ export default function PelvicFloorPage() {
       setScreen('done')
       return
     }
-    timersRef.current.push(setTimeout(tick, 50))
+    timersRef.current = [setTimeout(tick, 50)]
   }
 
   const startTraining = () => {
@@ -227,15 +235,19 @@ export default function PelvicFloorPage() {
     screenRef.current = 'countdown'
     setScreen('countdown')
     ;[1, 2].forEach((step) => {
-      timersRef.current.push(setTimeout(() => {
-        if (screenRef.current !== 'countdown') return
-        setCountdown(3 - step)
-      }, step * 1000))
+      timersRef.current.push(
+        setTimeout(() => {
+          if (screenRef.current !== 'countdown') return
+          setCountdown(3 - step)
+        }, step * 1000),
+      )
     })
-    timersRef.current.push(setTimeout(() => {
-      if (screenRef.current !== 'countdown') return
-      startTraining()
-    }, 3000))
+    timersRef.current.push(
+      setTimeout(() => {
+        if (screenRef.current !== 'countdown') return
+        startTraining()
+      }, 3000),
+    )
   }
 
   const toggleSound = () => {
@@ -264,15 +276,18 @@ export default function PelvicFloorPage() {
     else if (screenRef.current === 'countdown') cancelCountdown()
   })
 
-  useEffect(() => () => {
-    clearTimers()
-    stopAudio()
-    try {
-      audioRef.current?.destroy()
-    } catch {
-      audioRef.current = null
-    }
-  }, [])
+  useEffect(
+    () => () => {
+      clearTimers()
+      stopAudio()
+      try {
+        audioRef.current?.destroy()
+      } catch {
+        audioRef.current = null
+      }
+    },
+    [],
+  )
 
   useShareAppMessage(() => ({
     title: '盆底肌训练：10分钟渐进组合',
@@ -283,86 +298,168 @@ export default function PelvicFloorPage() {
     title: '盆底肌训练：1秒到6秒，跟着节奏收缩放松',
   }))
 
-  const phaseLabel = snapshot.phase === 'contract' ? '收紧' : '放松'
+  const ready = screen === 'ready'
+  const counting = screen === 'countdown'
+  const paused = screen === 'paused'
+  const done = screen === 'done'
+  const live = screen === 'training' || paused
+  const seconds = Math.ceil((snapshot.phaseDurationMs - snapshot.phaseElapsedMs) / 1000)
+  const phase = snapshot.phase === 'contract' ? '收紧' : '放松'
+  const action = {
+    ready: { label: '开始今日训练', run: beginCountdown },
+    countdown: { label: '取消倒计时', run: cancelCountdown },
+    training: { label: '暂停训练', run: pauseTraining },
+    paused: { label: '继续训练', run: startTraining },
+    done: { label: '返回训练首页', run: resetReady },
+  }[screen]
 
   return (
-    <View className='shell'>
-      <NavigationBar
-        title={screen === 'ready' ? '' : '盆底肌训练'}
-        background='#f6f3ee'
-      />
-      {screen === 'countdown' ? (
-        <View className='countdown'>
-          <Text className='countdown__title'>准备开始</Text>
-          <View className='countdown__ring'>
-            <Text className='countdown__num'>{countdown}</Text>
-          </View>
-          <Text className='countdown__hint'>请调整好姿势，放松身心</Text>
+    <View className='morning'>
+      <NavigationBar title='盆底肌训练' color='#163a68' />
+      <ScrollView
+        className='morning-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+        key={live ? 'live' : screen}
+      >
+        <View className='morning-header'>
+          <Image className='morning-scene' src={morning} mode='scaleToFill' />
+          {ready || done ? (
+            <>
+              <View className='morning-sun morning-dawn' />
+              <View className='morning-intro'>
+                <Text className='morning-title'>{done ? '训练完成' : '晨光律动'}</Text>
+                <Text className='morning-subtitle'>
+                  {done ? '完成了 10 分钟的练习' : '10 分钟 · 四种节奏随机组合'}
+                </Text>
+              </View>
+            </>
+          ) : (
+            <View
+              className={`morning-sun morning-clock ${paused || (!counting && snapshot.phase === 'relax') ? 'morning-cool' : ''}`}
+            >
+              <Text className='morning-phase'>{counting ? '准备开始' : paused ? '已暂停' : phase}</Text>
+              {paused ? (
+                <Text className='morning-paused'>{phase}还剩 {seconds} 秒</Text>
+              ) : (
+                <View className='morning-number'>
+                  <Text>{counting ? countdown : seconds}</Text>
+                  {!counting && <Text className='morning-unit'>秒</Text>}
+                </View>
+              )}
+            </View>
+          )}
         </View>
-      ) : (
-        <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
-          <View className={screen === 'ready' ? 'page home-page' : 'page'}>
-            {screen === 'ready' ? (
-              <View className='home'>
-                <Text className='home__hello'>Hi, 欢迎回来</Text>
-                <Text className='home__title'>盆底肌修复训练</Text>
-                <Text className='home__sub'>每天10分钟，重塑健康活力</Text>
-                <View className='home-card'>
-                  <Waveform samples={wave.samples} progress={wave.progress} />
-                  <Text className='home-card__caption'>{session.stages[0]?.label}</Text>
-                  <View className='home-tags'>
-                    <Text className='home-tag is-active'>随机组合</Text>
-                    <View className='home-tags__modes'>
-                      <Text className='home-tag'>{SESSION_LABEL}</Text>
-                    </View>
+
+        <View className='morning-body'>
+          {done ? (
+            <View className='morning-panel'>
+              <Text className='morning-heading'>本次训练</Text>
+              <View className='morning-stats'>
+                {[
+                  ['10 分钟', '训练时长'],
+                  [session.stages.length + ' 组', '节奏组合'],
+                  [session.stages.reduce((sum, stage) => sum + stage.reps, 0) + ' 次', '收放次数'],
+                ].map(([value, label]) => (
+                  <View key={label} className='morning-stat'>
+                    <Text className='morning-value'>{value}</Text>
+                    <Text className='morning-caption'>{label}</Text>
                   </View>
-                </View>
-                <View className='home-start' onClick={beginCountdown}>开始今日训练</View>
+                ))}
               </View>
-            ) : null}
-
-            {screen === 'training' || screen === 'paused' ? (
-              <>
-                <View className='card rhythm-card'>
-                  <View className='rhythm-card__head'>
-                    <Text className='card__title'>跟随节奏训练</Text>
-                    <Text className={`phase-badge phase-badge--${snapshot.phase}`}>{phaseLabel}</Text>
-                  </View>
-                  <Waveform samples={wave.samples} progress={wave.progress} />
-                  <Text className='rhythm-card__meta'>{snapshot.stageLabel}</Text>
-                </View>
-                <View className='control-row'>
-                  <View className='control-btn' onClick={toggleSound}>
-                    <Image className='control-icon' src={soundOn ? soundOnIcon : soundOffIcon} mode='aspectFit' />
-                  </View>
-                  <View className='control-btn' onClick={screen === 'paused' ? startTraining : pauseTraining}>
-                    {screen === 'paused' ? <View className='play-icon' /> : (
-                      <View className='pause-icon'>
-                        <View className='pause-icon__bar' />
-                        <View className='pause-icon__bar' />
-                      </View>
-                    )}
-                  </View>
-                </View>
-                <Text className='status-line'>
-                  {screen === 'paused' ? '已暂停' : '训练进行中...'} · 剩余 {formatRemainClock(snapshot.remainingMs)}
-                </Text>
-              </>
-            ) : null}
-
-            {screen === 'done' ? (
-              <View className='card'>
-                <Text className='done-title'>本组完成</Text>
-                <Text className='done-copy'>
-                  10 分钟的 1 秒、2 秒、4 秒、6 秒组合练完了。
-                </Text>
+              <View className='morning-progress'>
+                <Text>最后一组 · 收紧和放松各 {snapshot.intervalSeconds} 秒</Text>
                 <Waveform samples={wave.samples} progress={1} />
-                <View className='primary-btn' onClick={resetReady}>再来一次</View>
               </View>
-            ) : null}
+            </View>
+          ) : (
+            <View className='morning-panel'>
+              <View className='morning-row'>
+                <Text className='morning-heading'>
+                  {live ? '第 ' + (snapshot.stageIndex + 1) + ' 组' : '首组节奏'}
+                </Text>
+                <Text className='morning-count'>
+                  {live
+                    ? `第 ${snapshot.repNumber} / ${snapshot.stageReps} 次`
+                    : `重复 ${snapshot.stageReps} 次`}
+                </Text>
+              </View>
+              <Waveform samples={wave.samples} progress={wave.progress} />
+              <View className='morning-legend'>
+                <View className='morning-key'>
+                  <View className='morning-up' />
+                  收紧 {snapshot.intervalSeconds} 秒
+                </View>
+                <View className='morning-key'>
+                  <View className='morning-down' />
+                  放松 {snapshot.intervalSeconds} 秒
+                </View>
+              </View>
+              {live && (
+                <View className='morning-progress'>
+                  <View className='morning-row'>
+                    <Text>剩余 {formatRemainClock(snapshot.remainingMs)}</Text>
+                    <Text>共 10 分钟</Text>
+                  </View>
+                  <View className='morning-track'>
+                    <View
+                      className='morning-fill'
+                      style={{ width: (elapsedMs / SESSION_MS) * 100 + '%' }}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+
+          {!done && (
+            <View
+              className='morning-panel morning-row morning-sound'
+              ariaRole='button'
+              onClick={toggleSound}
+              hoverClass='morning-press'
+            >
+              <Image
+                className='morning-speaker'
+                src={soundOn ? soundOnIcon : soundOffIcon}
+                mode='aspectFit'
+              />
+              <Text className='morning-audio'>动作提示音</Text>
+              <Text className='morning-caption'>{soundOn ? '已开启' : '已关闭'}</Text>
+              <View className={`morning-switch ${soundOn ? 'morning-enabled' : ''}`}>
+                <View className='morning-knob' />
+              </View>
+            </View>
+          )}
+          {ready && (
+            <Text className='morning-note'>每组随机切换，收放各 1、2、4 或 6 秒。</Text>
+          )}
+          {counting && <Text className='morning-note'>调整好姿势，倒计时结束后跟随光点练习。</Text>}
+        </View>
+      </ScrollView>
+      <View className='morning-dock'>
+        {done && (
+          <View
+            className='morning-button'
+            ariaRole='button'
+            hoverClass='morning-press'
+            onClick={beginCountdown}
+          >
+            再练一次
           </View>
-        </ScrollView>
-      )}
+        )}
+        <View
+          className={`morning-button ${done || counting ? 'morning-secondary' : ''}`}
+          ariaRole='button'
+          hoverClass='morning-press'
+          onClick={action.run}
+        >
+          {screen === 'training' && <View className='morning-pause' />}
+          {(ready || paused) && <View className='morning-play' />}
+          {action.label}
+        </View>
+      </View>
     </View>
   )
 }

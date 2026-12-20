@@ -325,6 +325,7 @@ export interface WaveLayoutSegment {
 export interface WaveLayout {
   segments: WaveLayoutSegment[]
   head: { x: number; y: number }
+  peak: number
   baseline: number
 }
 
@@ -369,7 +370,7 @@ export function layoutWave(samples: WaveSample[], progress: number, width: numbe
       segments.push({ x1: cursor.x, y1: cursor.y, x2: last.x, y2: last.y })
     }
   }
-  return { segments, head: mapPoint(sampleAt(samples, limit)), baseline }
+  return { segments, head: mapPoint(sampleAt(samples, limit)), peak, baseline }
 }
 
 export function sampleAt(samples: WaveSample[], x: number): WaveSample {

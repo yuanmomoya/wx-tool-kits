@@ -2,7 +2,7 @@ export default definePageConfig({
   navigationStyle: 'custom',
   renderer: 'skyline',
   componentFramework: 'glass-easel',
-  backgroundColor: '#f6f3ee',
-  backgroundColorTop: '#f6f3ee',
-  backgroundColorBottom: '#f6f3ee',
+  backgroundColor: '#f2f8ff',
+  backgroundColorTop: '#caeaff',
+  backgroundColorBottom: '#f2f8ff',
 })

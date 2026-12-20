@@ -7,6 +7,33 @@
   margin-top: 14px;
   background: #e3f3ff;
 }
+.home-slides,
+.home-banner {
+  position: relative;
+  height: 128px;
+}
+.home-banner {
+  overflow: hidden;
+  border-radius: 19px;
+}
+.home-dots {
+  position: absolute;
+  bottom: 10px;
+  right: 18px;
+  display: flex;
+  pointer-events: none;
+}
+.home-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 4px;
+  margin-left: 5px;
+  background: rgba(255, 255, 255, 0.52);
+}
+.home-current {
+  background: white;
+  width: 14px;
+}
 .home-scenery {
   position: absolute;
   top: 0;

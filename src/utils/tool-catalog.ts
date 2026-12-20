@@ -514,7 +514,17 @@ export function searchTools(keyword: string): ToolItem[] {
     .map(item => item.tool)
 }
 
-export const trainingTool = tools.find(tool => tool.id === 'pelvic-floor')!
+export const featuredTools = [
+  { id: 'pelvic-floor', art: 'landscape', caption: '每天 10 分钟，跟着节奏练习', action: '去训练' },
+  { id: 'document-copy', art: 'paper', caption: '证件正反面，排在一张 A4 纸上', action: '去排版' },
+  { id: 'pindou', art: 'beads', caption: '把喜欢的图片变成拼豆图纸', action: '去制作' },
+  { id: 'image-compress', art: 'photo-size', caption: '指定文件大小，轻松压缩照片', action: '去压缩' },
+  { id: 'long-image', art: 'collage', caption: '多张截图，拼成一张长图', action: '去拼接' },
+].map(({ id, ...banner }) => ({
+  ...banner,
+  tool: tools.find((tool) => tool.id === id)!,
+}))
+
 export const defaultShortcuts = [
   'document-copy', 'image-compress', 'long-image', 'image-resize',
   'mortgage', 'salary', 'qrcode', 'price-compare',
