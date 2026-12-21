@@ -6,3 +6,10 @@ export function removePlayerAndRecords(players: Player[], records: LedgerRecord[
     records: records.filter((record) => record.loserId !== playerId && record.winnerId !== playerId),
   }
 }
+
+export function parseRecordAmount(input: string) {
+  const text = input.trim()
+  if (!/^(?:\d+\.?\d{0,2}|\.\d{1,2})$/.test(text)) return null
+  const amount = Number(text)
+  return amount > 0 && amount * 100 <= Number.MAX_SAFE_INTEGER ? amount : null
+}

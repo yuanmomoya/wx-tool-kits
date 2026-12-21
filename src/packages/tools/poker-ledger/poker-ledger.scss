@@ -1,7 +1,4 @@
 .shell {
-  --page-accent: #6655a6;
-  --page-accent-hover: #51428a;
-  --page-accent-weak: #f1edfb;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -19,7 +16,8 @@
 
 .page {
   min-height: 100%;
-  padding: 24rpx 28rpx 56rpx;
+  padding: 10px 16px 36px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   background: var(--s-1-weak, #f5f7fa);
 }
@@ -38,9 +36,9 @@
 .form-card,
 .result-card {
   margin-top: 24rpx;
-  padding: 30rpx;
+  padding: 16px;
   border: 1rpx solid #e5e0f0;
-  border-radius: 24rpx;
+  border-radius: 18px;
   box-sizing: border-box;
   background: #ffffff;
 }
@@ -304,7 +302,7 @@
   background: #6655a6;
 }
 
-.primary-btn:active {
+.primary-btn.tool-pressed {
   background: #51428a;
 }
 

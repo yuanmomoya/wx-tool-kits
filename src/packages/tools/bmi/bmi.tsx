@@ -37,6 +37,8 @@ export default function BmiPage() {
 
   return (
     <ToolkitPage
+      tool='bmi'
+      showIntro={!result}
       title='BMI 计算'
       error={error}
       footer={<Action onClick={calculate}>{result ? '重新计算' : '计算 BMI'}　→</Action>}
@@ -73,9 +75,12 @@ export default function BmiPage() {
           </Summary>
           <View className='kit-card'>
             <View className='bmi-track'>
-              {Object.values(levels).map(({ label, span, color }) => (
+              {Object.values(levels).map(({ label, span, color }, index, bands) => (
                 <View className='bmi-level' key={label} style={{ flex: span }}>
-                  <View className='bmi-band' style={{ backgroundColor: color }} />
+                  <View
+                    className={index === bands.length - 1 ? 'bmi-band bmi-band-end' : 'bmi-band'}
+                    style={{ backgroundColor: color }}
+                  />
                   <Text>{label}</Text>
                 </View>
               ))}

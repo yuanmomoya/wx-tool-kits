@@ -13,9 +13,11 @@ export function convertUnit(group: keyof typeof UNIT_GROUPS, value: number, from
 
 export function convertTemperature(value: number, from: 'c' | 'f' | 'k', to: 'c' | 'f' | 'k') {
   if (!Number.isFinite(value)) throw new RangeError('温度无效')
+  const minimum = { c: -273.15, f: -459.67, k: 0 }
+  if (value < minimum[from]) throw new RangeError('温度低于绝对零度')
+  if (value === minimum[from]) return minimum[to]
   const celsius = from === 'c' ? value : from === 'f' ? (value - 32) * 5 / 9 : value - 273.15
   const output = to === 'c' ? celsius : to === 'f' ? celsius * 9 / 5 + 32 : celsius + 273.15
-  if (to === 'k' && output < 0) throw new RangeError('温度低于绝对零度')
   return output
 }
 

@@ -1,7 +1,7 @@
 import Taro from '@tarojs/taro'
 import { describe, expect, it, vi } from 'vitest'
 import { buildRecordViews, buildSelectedPlayerState, buildSessionTitle, buildSummary, clonePlayers, cloneRecords, createId, formatAmount, getDefaultDraft, getEmptySummary, isDraftEmpty, loadStoredDraft, mapSavedSessions, normalizeDraft, persistDraft, readSessions, writeSessions, type LedgerRecord, type Player } from '@/utils/poker-ledger'
-import { removePlayerAndRecords } from './poker-ledger.logic'
+import { parseRecordAmount, removePlayerAndRecords } from './poker-ledger.logic'
 
 const players: Player[] = [{ id: 'a', name: '甲' }, { id: 'b', name: '乙' }, { id: 'c', name: '丙' }]
 const record = (id: string, loserId: string, winnerId: string, amount: number): LedgerRecord => ({ id, loserId, winnerId, amount, note: '', createdAt: Date.now() })
@@ -16,4 +16,12 @@ describe('打牌记账', () => {
   it('跳过无效记录并覆盖输、赢、平三种净额', () => { expect(buildSummary([], []).netPlayers).toEqual([]); const summary = buildSummary(players, [record('1', 'a', 'b', 10), record('bad', 'missing', 'b', 5), record('zero', 'a', 'c', 0)]); expect(summary.netPlayers.map((item) => item.net)).toEqual([-10, 10, 0]); expect(summary.netPlayers.map((item) => item.toneClass)).toEqual(['is-negative', 'is-positive', 'is-flat']) })
   it('判断空草稿并映射、排序历史牌局', () => { const empty = getDefaultDraft(); expect(isDraftEmpty(empty)).toBe(true); expect(isDraftEmpty({ ...empty, noteInput: 'x' })).toBe(false); const sessions = mapSavedSessions([{ id: 'old', title: '旧', createdAt: 1, updatedAt: 1, players, records: [] }, { id: 'new', title: '新', createdAt: 2, updatedAt: 3, players, records: [record('1', 'a', 'b', 8)] }]); expect(sessions.map((item) => item.id)).toEqual(['new', 'old']); expect(sessions[0].summary.totalAmount).toBe('8') })
   it('读写历史存储并兼容损坏数据', () => { expect(readSessions()).toEqual([]); writeSessions([{ id: 's' }]); expect(readSessions()).toEqual([{ id: 's' }]); vi.mocked(Taro.getStorageSync).mockReturnValueOnce({ broken: true }); expect(readSessions()).toEqual([]); vi.mocked(Taro.getStorageSync).mockReturnValueOnce(null); expect(loadStoredDraft()).toMatchObject({ players: [], records: [] }) })
+})
+
+it('金额必须能精确到分，不能把不足一分的金额记作零元', () => {
+  expect(parseRecordAmount('0.01')).toBe(0.01)
+  expect(parseRecordAmount('.5')).toBe(0.5)
+  for (const invalid of ['0.001', '1.999', '0', '-1', 'Infinity', '1e10']) {
+    expect(parseRecordAmount(invalid)).toBeNull()
+  }
 })

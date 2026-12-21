@@ -1,24 +1,27 @@
 import { Text, View } from '@tarojs/components'
-import { useRouter } from '@tarojs/taro'
-
-import NavigationBar from '@/components/NavigationBar'
-
+import Taro, { useRouter } from '@tarojs/taro'
+import { Action, ToolkitPage } from '@/components/Toolkit'
 import './coming-soon.scss'
+
+function toolTitle(value = '') {
+  try {
+    return decodeURIComponent(value).trim() || '这个工具'
+  } catch {
+    return '这个工具'
+  }
+}
 
 export default function ComingSoonPage() {
   const router = useRouter()
-  const title = decodeURIComponent(router.params.title || '该工具')
-
   return (
-    <View className='shell'>
-      <NavigationBar title='迁移中' background='var(--s-1-weak, #f5f7fa)' />
-      <View className='card'>
-        <Text className='card__badge'>即将上线</Text>
-        <Text className='card__title'>{title}</Text>
-        <Text className='card__desc'>
-          该工具正在从原生工程迁移到 Taro + Skyline。首页与搜索已可用，功能页将按计划分批上线。
-        </Text>
+    <ToolkitPage title='工具暂不可用'>
+      <View className='kit-card'>
+        <Text className='kit-title'>{toolTitle(router.params.title)}暂不可用</Text>
+        <Text className='unavailable-note'>可以按名称或用途搜索其他工具。</Text>
+        <Action onClick={() => Taro.navigateTo({ url: '/pages/search/search?focus=1' })}>
+          查找其他工具
+        </Action>
       </View>
-    </View>
+    </ToolkitPage>
   )
 }

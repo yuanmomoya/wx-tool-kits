@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
 import { ScrollView, Text, View } from '@tarojs/components'
+import ToolIntroCard, { themeClass, type ThemedTool } from '@/components/ToolIntroCard'
 import NavigationBar from '@/components/NavigationBar'
 import './Toolkit.scss'
 
 interface PageProps {
+  tool?: ThemedTool
+  showIntro?: boolean
   title: string
   children: ReactNode
   header?: ReactNode
@@ -13,9 +16,19 @@ interface PageProps {
   showTop?: boolean
 }
 
-export function ToolkitPage({ title, children, header, footer, error, scrollKey, showTop }: PageProps) {
+export function ToolkitPage({
+  tool,
+  showIntro,
+  title,
+  children,
+  header,
+  footer,
+  error,
+  scrollKey,
+  showTop,
+}: PageProps) {
   return (
-    <View className='kit-shell'>
+    <View className={`kit-shell ${tool ? themeClass(tool) : ''}`}>
       <NavigationBar title={title} back={!!title}>
         {!title && (
           <View className='kit-brand'>
@@ -46,6 +59,7 @@ export function ToolkitPage({ title, children, header, footer, error, scrollKey,
         showScrollbar={false}
       >
         <View id='kit-start' className='kit-body'>
+          {tool && showIntro && <ToolIntroCard tool={tool} />}
           {children}
         </View>
       </ScrollView>

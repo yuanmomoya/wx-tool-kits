@@ -3,7 +3,7 @@ import { Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { calculatePension, getAccountMonthsByAge } from './retirement-pension.logic'
 
 import './retirement-pension.scss'
@@ -22,15 +22,10 @@ const contributionLevelOptions = [
 ]
 
 const baseQuickOptions = ['6000', '8000', '10000', '12000']
-const PERSONAL_PENSION_RATE = 0.08
 
 function toAmount(value: string) {
   const number = Number(value)
   return Number.isFinite(number) ? number : 0
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
 }
 
 function formatMoney(value: number) {
@@ -88,6 +83,20 @@ export default function RetirementPensionPage() {
   }
 
   const onCalculate = () => {
+    const fields = [
+      currentAge,
+      retireAge,
+      payYears,
+      accountBalance,
+      monthlyPayBase,
+      estimateBase,
+      accountMonths,
+      extraMonthly,
+    ]
+    if (fields.some((value) => !Number.isFinite(Number(value))) || Number(extraMonthly) < 0) {
+      Taro.showToast({ title: '请检查输入的数字和补充金额', icon: 'none' })
+      return
+    }
     const current = toAmount(currentAge)
     const retire = toAmount(retireAge)
     const paid = toAmount(payYears)
@@ -104,7 +113,7 @@ export default function RetirementPensionPage() {
       return
     }
     if (retire <= 0 || retire > 90) {
-      Taro.showToast({ title: '请选择退休年龄', icon: 'none' })
+      Taro.showToast({ title: '请填写预计退休年龄', icon: 'none' })
       return
     }
     if (current > retire) {
@@ -127,8 +136,9 @@ export default function RetirementPensionPage() {
       Taro.showToast({ title: '请填写估算基准', icon: 'none' })
       return
     }
-    if (months <= 0 || months > 300) {
-      Taro.showToast({ title: '计发月数需大于 0', icon: 'none' })
+    if (!Number.isInteger(months) || months <= 0 || months > 300) {
+      setShowAdvanced(true)
+      Taro.showToast({ title: '计发月数应为 1 至 300 的整数', icon: 'none' })
       return
     }
 
@@ -185,14 +195,17 @@ export default function RetirementPensionPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('retirement-pension')}`}>
       <NavigationBar title='养老金估算' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='粗略估算每月养老金'
-            description='根据年龄、缴费年限和缴费基数估算，实际金额以当地政策为准。'
-          />
+          <ToolIntroCard tool='retirement-pension' />
 
           <View className='card'>
             <Text className='card__title'>普通估算</Text>
@@ -262,7 +275,9 @@ export default function RetirementPensionPage() {
                       clearResult()
                     }}
                   />
-                  <Text className='helper-note'>工资条里养老个人扣款 ÷ 8% 可粗略反推；不填时按下面的缴费水平估算。</Text>
+                  <Text className='helper-note'>
+                    工资条里养老个人扣款 ÷ 8% 可粗略反推；不填时按下面的缴费水平估算。
+                  </Text>
                 </View>
                 <Text className='field-unit'>元/月</Text>
               </View>
@@ -284,6 +299,8 @@ export default function RetirementPensionPage() {
                     const nextAge = Number(e.detail.value)
                     if (nextAge >= 40 && nextAge <= 70) {
                       setAccountMonths(String(getAccountMonthsByAge(nextAge)))
+                    } else {
+                      setAccountMonths('')
                     }
                     clearResult()
                   }}
@@ -330,6 +347,9 @@ export default function RetirementPensionPage() {
               高级设置 · {showAdvanced ? '收起' : '展开'}
             </View>
 
+            {(Number(retireAge) < 40 || Number(retireAge) > 70) && (
+              <Text className='helper-note'>此年龄无预设计发月数，请在高级设置中填写。</Text>
+            )}
             {showAdvanced ? (
               <View className='field-list' style={{ marginTop: '12px' }}>
                 <View className='field-row'>
@@ -399,61 +419,62 @@ export default function RetirementPensionPage() {
             ) : null}
 
             <Text className='helper-note'>
-              普通估算会用“估算基准 8000 元/月”替代未来当地计发基数；如果你查到了当地口径，可以在高级设置里改得更接近。
+              普通估算会用“估算基准 8000
+              元/月”替代未来当地计发基数；如果你查到了当地口径，可以在高级设置里改得更接近。
             </Text>
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 开始估算
               </View>
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>预计每月养老金</Text>
-                <Text className='result-value result-value-sm'>{result.monthlyTotal}</Text>
+          {hasResult ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>预计每月养老金</Text>
+                  <Text className='result-value result-value-sm'>{result.monthlyTotal}</Text>
+                </View>
+                <Text className='result-badge'>{result.accountMonths}</Text>
               </View>
-              <Text className='result-badge'>{hasResult ? result.accountMonths : '待计算'}</Text>
-            </View>
-            <View className='summary-grid'>
-              <View className='summary-item'>
-                <Text className='summary-label'>基础养老金</Text>
-                <Text className='summary-value'>{result.basePension}</Text>
+              <View className='summary-grid'>
+                <View className='summary-item'>
+                  <Text className='summary-label'>基础养老金</Text>
+                  <Text className='summary-value'>{result.basePension}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>个人账户养老金</Text>
+                  <Text className='summary-value'>{result.accountPension}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>退休时缴费年限</Text>
+                  <Text className='summary-value'>{result.totalYears}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>退休时账户余额</Text>
+                  <Text className='summary-value'>{result.futureAccount}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>距退休继续缴</Text>
+                  <Text className='summary-value'>{result.futureYears}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>预计全年</Text>
+                  <Text className='summary-value'>{result.yearlyTotal}</Text>
+                </View>
               </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>个人账户养老金</Text>
-                <Text className='summary-value'>{result.accountPension}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>退休时缴费年限</Text>
-                <Text className='summary-value'>{result.totalYears}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>退休时账户余额</Text>
-                <Text className='summary-value'>{result.futureAccount}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>距退休继续缴</Text>
-                <Text className='summary-value'>{result.futureYears}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>预计全年</Text>
-                <Text className='summary-value'>{result.yearlyTotal}</Text>
-              </View>
-            </View>
-            {hasResult ? (
               <View className='detail-card'>
                 <Text className='detail-desc'>{result.summary}</Text>
-                <Text className='detail-tip'>这是按当前输入做的粗略估算，不等同于社保部门最终核定金额。</Text>
+                <Text className='detail-tip'>
+                  这是按当前输入做的粗略估算，不等同于社保部门最终核定金额。
+                </Text>
                 <Text className='reset-link' onClick={onReset}>
                   重新填写
                 </Text>
               </View>
-            ) : (
-              <Text className='result-empty'>填好年龄、已缴年限和个人账户余额后，这里会显示预估退休月待遇。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

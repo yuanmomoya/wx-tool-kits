@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { formatFileSize, getFileSize } from '@/utils/canvas'
 import { isDesktopPlatform } from '@/utils/device'
 import { ensurePrivacyAuthorize, isSaveCancel, saveVideoToAlbum } from '@/utils/image-save'
@@ -47,14 +47,22 @@ const formatDimensions = (width?: number, height?: number) => {
 }
 
 const getChooseVideoErrorMessage = (error: unknown) => {
-  const message = String((error as { errMsg?: string; message?: string })?.errMsg || (error as { message?: string })?.message || '').toLowerCase()
+  const message = String(
+    (error as { errMsg?: string; message?: string })?.errMsg ||
+      (error as { message?: string })?.message ||
+      '',
+  ).toLowerCase()
   if (message.includes('cancel')) return ''
   if (
     message.includes('privacy api banned') ||
     message.includes('privacy interface is banned') ||
     message.includes('not declared in the privacy agreement')
-  ) return '小程序隐私指引未声明视频选择权限'
-  if (message.includes('privacy permission is not authorized') || message.includes('require privacy authorize')) {
+  )
+    return '小程序隐私指引未声明视频选择权限'
+  if (
+    message.includes('privacy permission is not authorized') ||
+    message.includes('require privacy authorize')
+  ) {
     return '请先同意小程序隐私保护指引'
   }
   return '选择视频失败，请重试'
@@ -94,10 +102,7 @@ export default function VideoCompressPage() {
   ) => {
     try {
       const info = await getVideoInfo(filePath)
-      const size = await getFileSize(
-        filePath,
-        file.size || kbToBytes((info as any).size),
-      )
+      const size = await getFileSize(filePath, file.size || kbToBytes((info as any).size))
       const width = (info as any).width || file.width || 0
       const height = (info as any).height || file.height || 0
       const duration = (info as any).duration || file.duration || 0
@@ -229,7 +234,7 @@ export default function VideoCompressPage() {
       Taro.showToast({ title: '请先选择视频', icon: 'none' })
       return
     }
-    if (compressing) return
+    if (compressing || saving) return
     if (isDesktopPlatform()) {
       showDesktopUnsupportedToast()
       return
@@ -309,14 +314,17 @@ export default function VideoCompressPage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('video-compress')}`}>
       <NavigationBar title='视频压缩' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={compressedPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='本地压缩视频体积'
-            description='适合发聊天、传资料前，把视频变小一些。'
-          />
+          <ToolIntroCard tool='video-compress' />
 
           <View className='card'>
             <View className='card__head'>
@@ -370,7 +378,7 @@ export default function VideoCompressPage() {
                       compressing ? 'is-disabled' : ''
                     }`}
                     onClick={() => {
-                      if (compressing) return
+                      if (compressing || saving) return
                       if (isDesktopPlatform()) {
                         showDesktopUnsupportedToast()
                         return
@@ -391,38 +399,37 @@ export default function VideoCompressPage() {
             </View>
 
             <View
-              className={`primary-btn ${compressing ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${!originalPath || saving || compressing ? 'is-disabled' : ''}`}
               onClick={onCompress}
             >
               {compressing ? '压缩中…' : compressedPath ? '重新压缩' : '开始压缩'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <View>
-                <Text className='card__title'>压缩结果</Text>
-                <Text className='compare-value'>{compressedSize}</Text>
+          {compressedPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <View>
+                  <Text className='card__title'>压缩结果</Text>
+                  <Text className='compare-value'>{compressedSize}</Text>
+                </View>
+                <Text className='card__subtitle'>{compressionRatio}</Text>
               </View>
-              <Text className='card__subtitle'>
-                {compressedPath ? compressionRatio : '待压缩'}
-              </Text>
-            </View>
 
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>原视频</Text>
-                <Text className='compare-value'>{originalSize}</Text>
-                <Text className='compare-sub'>{originalDimensions}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>原视频</Text>
+                  <Text className='compare-value'>{originalSize}</Text>
+                  <Text className='compare-sub'>{originalDimensions}</Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>压缩后</Text>
+                  <Text className='compare-value'>{compressedSize}</Text>
+                  <Text className='compare-sub'>{compressedDimensions}</Text>
+                </View>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>压缩后</Text>
-                <Text className='compare-value'>{compressedSize}</Text>
-                <Text className='compare-sub'>{compressedDimensions}</Text>
-              </View>
-            </View>
 
-            {compressedPath ? (
               <Video
                 className='result-video'
                 src={compressedPath}
@@ -430,20 +437,18 @@ export default function VideoCompressPage() {
                 showCenterPlayBtn
                 objectFit='contain'
               />
-            ) : (
-              <Text className='result-empty'>选择视频并压缩后，这里显示结果。</Text>
-            )}
 
-            {compressionNote ? <Text className='hint'>{compressionNote}</Text> : null}
+              {compressionNote ? <Text className='hint'>{compressionNote}</Text> : null}
 
-            <MediaResultActions
-              available={Boolean(compressedPath)}
-              busy={saving}
-              title={compressedPath ? '压缩视频已生成' : '生成后可以保存到相册'}
-              desc='视频只在本地处理'
-              onSave={onSave}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(compressedPath)}
+                busy={saving}
+                title='压缩视频已生成'
+                desc='视频只在本地处理'
+                onSave={onSave}
+              />
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

@@ -1,3 +1,4 @@
+import { themes } from '@/components/ToolIntroCard/themes'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -9,6 +10,17 @@ describe('功能页测试覆盖完整性', () => {
   it('仅纳入 28 个站内功能页', () => {
     expect(internalTools).toHaveLength(28)
     expect(internalTools.every((tool) => !tool.shortLink)).toBe(true)
+  })
+
+  it('除独立训练场景外，每个工具和指南都有完整的本地主题资源', () => {
+    const shared = internalTools.filter((tool) => tool.id !== 'pelvic-floor').map((tool) => tool.id)
+    expect(Object.keys(themes).sort()).toEqual([...shared, 'guide'].sort())
+    for (const [tool, [scene, title, description]] of Object.entries(themes)) {
+      expect(title && description).toBeTruthy()
+      for (const asset of [`scenes/${scene}.jpg`, `tools/${tool}.png`]) {
+        expect(existsSync(join(process.cwd(), 'src/assets/icons', asset)), asset).toBe(true)
+      }
+    }
   })
 
   it('盆底肌训练排在生活健康首位', () => {

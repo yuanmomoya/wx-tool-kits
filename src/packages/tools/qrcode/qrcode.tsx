@@ -5,13 +5,8 @@ import QRCode from 'qrcode'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
-import {
-  CanvasNode,
-  exportCanvasToTempFile,
-  getCanvasNode,
-  loadCanvasImage,
-} from '@/utils/canvas'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
+import { CanvasNode, exportCanvasToTempFile, getCanvasNode, loadCanvasImage } from '@/utils/canvas'
 import { chooseImages } from '@/utils/image-picker'
 import { isSaveCancel, saveImageToAlbum } from '@/utils/image-save'
 import { ensureTextEncoder, validateQrContent } from './qrcode.logic'
@@ -70,12 +65,7 @@ async function drawQrMatrix(
   for (let row = 0; row < count; row += 1) {
     for (let col = 0; col < count; col += 1) {
       if (modules.get(row, col)) {
-        ctx.fillRect(
-          offset + col * cell,
-          offset + row * cell,
-          Math.ceil(cell),
-          Math.ceil(cell),
-        )
+        ctx.fillRect(offset + col * cell, offset + row * cell, Math.ceil(cell), Math.ceil(cell))
       }
     }
   }
@@ -103,6 +93,7 @@ export default function QrcodePage() {
   const canGenerate = inputValue.trim().length > 0
 
   const onChooseLogo = async () => {
+    if (generating || saving) return
     const files = await chooseImages({ sizeType: ['compressed'] })
     const file = files[0]
     if (!file?.tempFilePath) return
@@ -119,11 +110,11 @@ export default function QrcodePage() {
       Taro.showToast({ title: '请先填写内容', icon: 'none' })
       return
     }
-    validateQrContent(text, 500)
-    if (generating) return
+    if (generating || saving) return
 
     setGenerating(true)
     try {
+      validateQrContent(text, 500)
       const { canvas, ctx } = await getCanvasNode('#qrCanvas')
       await drawQrMatrix(canvas, ctx, text, QR_SIZE, logoPath || undefined)
       const path = await exportCanvasToTempFile(canvas, {
@@ -136,7 +127,9 @@ export default function QrcodePage() {
       setHasGenerated(true)
     } catch (error) {
       console.error('[qrcode] generate failed', error)
-      Taro.showToast({ title: '生成失败', icon: 'none' })
+      const tooLong =
+        error instanceof RangeError || (error instanceof Error && /too big|too long/i.test(error.message))
+      Taro.showToast({ title: tooLong ? '内容太长，请缩短后重新生成' : '生成失败，请重试', icon: 'none' })
     } finally {
       setGenerating(false)
     }
@@ -199,14 +192,17 @@ export default function QrcodePage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('qrcode')}`}>
       <NavigationBar title='二维码生成' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasGenerated && previewPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='把文字变成二维码'
-            description='支持文本、链接和带 logo 的分享码。'
-          />
+          <ToolIntroCard tool='qrcode' />
 
           <View className='card'>
             <View className='card__head'>
@@ -214,6 +210,7 @@ export default function QrcodePage() {
               <Text className='card__subtitle'>{inputValue.length} 字</Text>
             </View>
             <Textarea
+              disabled={generating || saving}
               className='field-textarea'
               value={inputValue}
               maxlength={500}
@@ -242,6 +239,7 @@ export default function QrcodePage() {
                 <View
                   className='change-btn'
                   onClick={() => {
+                    if (generating || saving) return
                     setLogoPath('')
                     setHasGenerated(false)
                     setPreviewPath('')
@@ -256,49 +254,49 @@ export default function QrcodePage() {
                 <View>
                   <Text className='upload-title'>上传图片</Text>
                   <Text className='upload-desc'>可从相册选择或拍摄方形图标</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
           </View>
 
-          <View className='card'>
+          <View className='standalone-action'>
             <View
-              className={`primary-btn ${!canGenerate || generating ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${!canGenerate || saving || generating ? 'is-disabled' : ''}`}
               onClick={onGenerate}
             >
               {generating ? '生成中…' : '生成二维码'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>生成结果</Text>
-              <Text className='card__subtitle'>{hasGenerated ? '已生成' : '等待生成'}</Text>
-            </View>
+          {hasGenerated && previewPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>生成结果</Text>
+                <Text className='card__subtitle'>已生成</Text>
+              </View>
 
-            <View className='preview-frame'>
-              {hasGenerated && previewPath ? (
+              <View className='preview-frame'>
                 <Image
                   className='qr-preview'
                   src={previewPath}
                   mode='aspectFit'
                   style={{ width: `${PREVIEW_SIZE}px`, height: `${PREVIEW_SIZE}px` }}
                 />
-              ) : (
-                <Text className='result-empty'>二维码会出现在这里</Text>
-              )}
+              </View>
+
+              {qrValue ? <Text className='hint'>内容：{qrValue}</Text> : null}
+
+              <MediaResultActions
+                available={hasGenerated && Boolean(previewPath)}
+                busy={saving}
+                title='二维码图片已生成'
+                desc='建议扫码测试后再保存'
+                onSave={onSave}
+              />
             </View>
-
-            {qrValue ? <Text className='hint'>内容：{qrValue}</Text> : null}
-
-            <MediaResultActions
-              available={hasGenerated && Boolean(previewPath)}
-              busy={saving}
-              title={hasGenerated ? '二维码图片已生成' : '生成后可以保存到相册'}
-              desc={hasGenerated ? '建议扫码测试后再保存' : '支持带 logo 的二维码'}
-              onSave={onSave}
-            />
-          </View>
+          ) : null}
 
           <Canvas type='2d' id='qrCanvas' canvasId='qrCanvas' className='hidden-canvas' />
           <Canvas type='2d' id='posterCanvas' canvasId='posterCanvas' className='hidden-canvas' />

@@ -3,7 +3,7 @@ import { Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { cloneTemplate } from './choice-helper.logic'
 
 import './choice-helper.scss'
@@ -12,7 +12,7 @@ type OptionItem = { id: string; label: string; builtIn: boolean }
 type ReelItem = { id: string; label: string }
 
 const templates = [
-  { id: 'custom', title: '我命由我不由天', desc: '从空白开始自己填', options: [] as string[] },
+  { id: 'custom', title: '自定义', desc: '从空白开始自己填', options: [] as string[] },
   {
     id: 'meal',
     title: '今天吃什么',
@@ -175,6 +175,7 @@ export default function ChoiceHelperPage() {
           pickingRef.current = false
           setIsPicking(false)
           setHasResult(true)
+          setReelItems([])
           setResultText(finalOption.label)
           setReelOffset(targetOffset)
           setReelDuration(0)
@@ -184,18 +185,15 @@ export default function ChoiceHelperPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('choice-helper')}`}>
       <NavigationBar title='选择困难助手' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='帮你从选项里随机挑一个'
-            description='选择现成模板或输入自己的选项，交给随机结果做决定。'
-          />
+          <ToolIntroCard tool='choice-helper' />
 
           <View className='card'>
             <Text className='card__title'>选择场景</Text>
-            <Text className='card__subtitle'>模板只负责缩小范围</Text>
+            <Text className='card__subtitle'>左右滑动选择模板，也可以自己填</Text>
             <ScrollView className='template-strip' scrollX enhanced showScrollbar={false}>
               <View className='template-strip-inner'>
                 {templates.map((item) => (
@@ -218,9 +216,6 @@ export default function ChoiceHelperPage() {
                 ))}
               </View>
             </ScrollView>
-            <Text className='helper-note'>
-              当前场景：{activeTemplateTitle}，{activeTemplateDesc}
-            </Text>
           </View>
 
           <View className='card'>
@@ -233,6 +228,7 @@ export default function ChoiceHelperPage() {
             </View>
             <View className='input-row'>
               <Input
+                disabled={isPicking}
                 className='option-input'
                 type='text'
                 value={optionInput}
@@ -244,6 +240,7 @@ export default function ChoiceHelperPage() {
               <View
                 className='add-action'
                 onClick={() => {
+                  if (pickingRef.current) return
                   const value = String(optionInput || '').trim()
                   if (!value) {
                     Taro.showToast({ title: '先输入一个选项', icon: 'none' })
@@ -283,67 +280,72 @@ export default function ChoiceHelperPage() {
                 ))}
               </View>
             ) : (
-              <Text className='result-empty'>当前没有可选项，先添加几个再抽。</Text>
+              <Text className='result-empty'>至少添加 2 个选项即可开始。</Text>
             )}
 
-            <View className='action-links'>
-              <Text
-                className='action-link'
-                onClick={() => {
-                  if (isPicking) return
-                  const target = templates.find((item) => item.id === activeTemplateId) || templates[0]
-                  resetPickState({
-                    activeTemplateTitle: target.title,
-                    activeTemplateDesc: target.desc,
-                    optionInput: '',
-                    options: cloneTemplateOptions(target.id),
-                  })
-                }}
-              >
-                恢复模板
-              </Text>
-            </View>
+            {options.length === 1 && <Text className='helper-note'>再添加 1 个选项就能抽取。</Text>}
+            {activeTemplateId !== 'custom' && (
+              <View className='action-links'>
+                <Text
+                  className='action-link'
+                  onClick={() => {
+                    if (isPicking) return
+                    const target = templates.find((item) => item.id === activeTemplateId) || templates[0]
+                    resetPickState({
+                      activeTemplateTitle: target.title,
+                      activeTemplateDesc: target.desc,
+                      optionInput: '',
+                      options: cloneTemplateOptions(target.id),
+                    })
+                  }}
+                >
+                  恢复模板
+                </Text>
+              </View>
+            )}
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <Text className='result-label'>抽选结果</Text>
-              <Text className='result-badge'>
-                {isPicking ? '抽选中' : hasResult ? '已决定' : '点击开始'}
+          {options.length >= 2 && (
+            <View className='result-card'>
+              <View className='result-head'>
+                <Text className='result-label'>抽选结果</Text>
+                <Text className='result-badge'>
+                  {isPicking ? '抽选中' : hasResult ? '已决定' : '点击开始'}
+                </Text>
+              </View>
+              <View className='reel-shell' onClick={onPick}>
+                <View className='reel-window'>
+                  {reelItems.length ? <View className='reel-highlight' /> : null}
+                  {reelItems.length ? (
+                    <View
+                      className='reel-track'
+                      style={{
+                        transform: `translateY(${reelOffset}px)`,
+                        transitionDuration: `${reelDuration}ms`,
+                      }}
+                    >
+                      {reelItems.map((item) => (
+                        <View key={item.id} className='reel-item'>
+                          {item.label}
+                        </View>
+                      ))}
+                    </View>
+                  ) : hasResult ? (
+                    <View className='result-value-center'>{resultText}</View>
+                  ) : (
+                    <View className='result-empty-center'>点击这里开始抽取</View>
+                  )}
+                </View>
+              </View>
+              <Text className='detail-desc'>
+                {hasResult
+                  ? '点击结果可以再抽一次。'
+                  : isPicking
+                    ? '正在上下滚动抽选，马上停下来。'
+                    : '点击中间抽选窗口直接开始。'}
               </Text>
             </View>
-            <View className='reel-shell' onClick={onPick}>
-              <View className='reel-window'>
-                {reelItems.length ? <View className='reel-highlight' /> : null}
-                {reelItems.length ? (
-                  <View
-                    className='reel-track'
-                    style={{
-                      transform: `translateY(${reelOffset}px)`,
-                      transitionDuration: `${reelDuration}ms`,
-                    }}
-                  >
-                    {reelItems.map((item) => (
-                      <View key={item.id} className='reel-item'>
-                        {item.label}
-                      </View>
-                    ))}
-                  </View>
-                ) : hasResult ? (
-                  <View className='result-value-center'>{resultText}</View>
-                ) : (
-                  <View className='result-empty-center'>点击这里开始抽取</View>
-                )}
-              </View>
-            </View>
-            <Text className='detail-desc'>
-              {hasResult
-                ? '这次先听它的。要是不服，再点一次中间抽选窗口。'
-                : isPicking
-                  ? '正在上下滚动抽选，马上停下来。'
-                  : '点击中间抽选窗口直接开始。'}
-            </Text>
-          </View>
+          )}
         </View>
       </ScrollView>
     </View>

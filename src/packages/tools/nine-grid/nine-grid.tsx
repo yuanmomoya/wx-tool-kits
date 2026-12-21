@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   exportCanvasToTempFile,
   formatFileSize,
@@ -125,7 +125,7 @@ export default function NineGridPage() {
       Taro.showToast({ title: '请先选择图片', icon: 'none' })
       return
     }
-    if (generating) return
+    if (generating || saving) return
     setGenerating(true)
 
     try {
@@ -237,14 +237,17 @@ export default function NineGridPage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('nine-grid')}`}>
       <NavigationBar title='九宫格切图' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={tiles.length > 0 ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='一张图切成 9 张朋友圈方图'
-            description='选图先进行内容安全检测，九宫格在本地生成后可按顺序保存。'
-          />
+          <ToolIntroCard tool='nine-grid' />
 
           <View className='card'>
             <View className='card__head'>
@@ -252,7 +255,7 @@ export default function NineGridPage() {
               <Text className='card__subtitle'>输出 JPG</Text>
             </View>
             {originalPath ? (
-              <View className={`preview-row ${generating ? 'is-disabled' : ''}`}>
+              <View className={`preview-row ${generating || saving ? 'is-disabled' : ''}`}>
                 <Image className='preview-thumb' src={originalPath} mode='aspectFill' />
                 <View className='preview-meta'>
                   <Text className='preview-title'>原图已就绪</Text>
@@ -270,75 +273,71 @@ export default function NineGridPage() {
                 <View>
                   <Text className='upload-title'>选择一张图片</Text>
                   <Text className='upload-desc'>支持从相册选择或直接拍照</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>裁切预览</Text>
-              <Text className='card__subtitle'>3 × 3</Text>
+          {originalPath && (
+            <View className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>裁切预览</Text>
+                <Text className='card__subtitle'>3 × 3</Text>
+              </View>
+
+              <View className='chip-row'>
+                {cropOptions.map((item) => (
+                  <View
+                    key={item.value}
+                    className={`option ${cropMode === item.value ? 'is-active' : ''} ${
+                      generating || saving ? 'is-disabled' : ''
+                    }`}
+                    onClick={() => {
+                      if (generating || saving) return
+                      setCropMode(item.value)
+                      setTiles([])
+                      setGeneratedTileSize('--')
+                    }}
+                  >
+                    <Text className='option__title'>{item.label}</Text>
+                    <Text className='option__desc'>{item.desc}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View className='preview-box'>
+                <Image
+                  className='crop-preview-image'
+                  src={originalPath}
+                  style={cropPreviewStyle}
+                  mode='scaleToFill'
+                />
+                <View className='grid-line vertical line-1' />
+                <View className='grid-line vertical line-2' />
+                <View className='grid-line horizontal line-1' />
+                <View className='grid-line horizontal line-2' />
+              </View>
+
+              <Text className='hint'>{cropMetaText}</Text>
+
+              <View
+                hoverClass='tool-pressed'
+                className={`primary-btn ${generating || saving ? 'is-disabled' : ''}`}
+                onClick={onGenerate}
+              >
+                {generating ? '切图中…' : tiles.length ? '重新切图' : '生成九宫格'}
+              </View>
             </View>
+          )}
 
-            {originalPath ? (
-              <>
-                <View className='chip-row'>
-                  {cropOptions.map((item) => (
-                    <View
-                      key={item.value}
-                      className={`option ${cropMode === item.value ? 'is-active' : ''} ${
-                        generating ? 'is-disabled' : ''
-                      }`}
-                      onClick={() => {
-                        if (generating) return
-                        setCropMode(item.value)
-                        setTiles([])
-                        setGeneratedTileSize('--')
-                      }}
-                    >
-                      <Text className='option__title'>{item.label}</Text>
-                      <Text className='option__desc'>{item.desc}</Text>
-                    </View>
-                  ))}
-                </View>
+          {tiles.length > 0 ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>切图结果</Text>
+                <Text className='card__subtitle'>{generatedTileSize}</Text>
+              </View>
 
-                <View className='preview-box'>
-                  <Image
-                    className='crop-preview-image'
-                    src={originalPath}
-                    style={cropPreviewStyle}
-                    mode='scaleToFill'
-                  />
-                  <View className='grid-line vertical line-1' />
-                  <View className='grid-line vertical line-2' />
-                  <View className='grid-line horizontal line-1' />
-                  <View className='grid-line horizontal line-2' />
-                </View>
-
-                <Text className='hint'>{cropMetaText}</Text>
-
-                <View
-                  className={`primary-btn ${generating ? 'is-disabled' : ''}`}
-                  onClick={onGenerate}
-                >
-                  {generating ? '切图中…' : tiles.length ? '重新切图' : '生成九宫格'}
-                </View>
-              </>
-            ) : (
-              <Text className='result-empty'>选择图片后可预览裁切区域。</Text>
-            )}
-          </View>
-
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>切图结果</Text>
-              <Text className='card__subtitle'>
-                {tiles.length ? generatedTileSize : '待生成'}
-              </Text>
-            </View>
-
-            {tiles.length ? (
               <View className='tile-grid'>
                 {tiles.map((tile) => (
                   <View key={tile.id} className='tile-item' onClick={() => onPreviewTile(tile.path)}>
@@ -347,24 +346,16 @@ export default function NineGridPage() {
                   </View>
                 ))}
               </View>
-            ) : (
-              <Text className='result-empty'>生成后按 1-9 顺序显示九张方图。</Text>
-            )}
 
-            <MediaResultActions
-              available={Boolean(tiles.length)}
-              busy={saving}
-              title={
-                tiles.length
-                  ? saving
-                    ? `保存中 ${saveProgressText}`
-                    : '9 张切图已生成'
-                  : '生成后可以保存到相册'
-              }
-              desc='可按 1-9 顺序一次保存到相册'
-              onSave={onSaveAll}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(tiles.length)}
+                busy={saving}
+                title={saving ? `保存中 ${saveProgressText}` : '9 张切图已生成'}
+                desc='可按 1-9 顺序一次保存到相册'
+                onSave={onSaveAll}
+              />
+            </View>
+          ) : null}
 
           <Canvas type='2d' id='splitCanvas' canvasId='splitCanvas' className='hidden-canvas' />
         </View>

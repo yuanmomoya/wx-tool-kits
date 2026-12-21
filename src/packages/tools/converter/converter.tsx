@@ -3,8 +3,8 @@ import { Input, Picker, ScrollView, Text, View } from '@tarojs/components'
 import { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
-import { convertTemperature as convertTemperatureValue } from './converter.logic'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
+import { convertTemperature as convertTemperatureValue, formatConverted } from './converter.logic'
 
 import './converter.scss'
 
@@ -103,16 +103,13 @@ const categoryTabs = Object.keys(unitGroups).map((value) => ({
   label: unitGroups[value].label,
 }))
 
-function formatNumber(value: number) {
-  if (!Number.isFinite(value)) return '--'
-  if (Math.abs(value) < 1e-10) return '0'
-  const precision = Math.abs(value) >= 1000 ? 2 : 6
-  return String(Number(value.toFixed(precision)))
-}
-
 function convertTemperature(value: number, fromKey?: string, toKey?: string) {
   const keys = { celsius: 'c', fahrenheit: 'f', kelvin: 'k' } as const
-  return convertTemperatureValue(value, keys[fromKey as keyof typeof keys] || 'c', keys[toKey as keyof typeof keys] || 'c')
+  return convertTemperatureValue(
+    value,
+    keys[fromKey as keyof typeof keys] || 'c',
+    keys[toKey as keyof typeof keys] || 'c',
+  )
 }
 
 function getCategoryState(category: string, fromValue = '') {
@@ -146,6 +143,7 @@ export default function ConverterPage() {
   const [toUnitName, setToUnitName] = useState(initial.toUnitName)
   const [toUnitSymbol, setToUnitSymbol] = useState(initial.toUnitSymbol)
   const [fromValue, setFromValue] = useState('')
+  const [error, setError] = useState('')
   const [toValue, setToValue] = useState('--')
 
   useShareAppMessage(() => ({
@@ -171,21 +169,28 @@ export default function ConverterPage() {
     category = activeCategory,
     valueStr = fromValue,
     fromIndex = fromUnitIndex,
-    toIndex = toUnitIndex
+    toIndex = toUnitIndex,
   ) => {
     const value = Number(valueStr)
-    if (valueStr === '' || Number.isNaN(value)) {
+    setError('')
+    if (!valueStr.trim() || !Number.isFinite(value)) {
       setToValue('--')
       return
     }
     const group = unitGroups[category]
     const fromUnit = group.units[fromIndex]
     const toUnit = group.units[toIndex]
-    const result =
-      category === 'temperature'
-        ? convertTemperature(value, fromUnit.key, toUnit.key)
-        : (value * (fromUnit.factor || 1)) / (toUnit.factor || 1)
-    setToValue(formatNumber(result))
+    try {
+      const result =
+        category === 'temperature'
+          ? convertTemperature(value, fromUnit.key, toUnit.key)
+          : (value * (fromUnit.factor || 1)) / (toUnit.factor || 1)
+      setToValue(formatConverted(result))
+    } catch (err) {
+      if (!(err instanceof RangeError)) throw err
+      setError(err.message)
+      setToValue('--')
+    }
   }
 
   const applyCategory = (value: string) => {
@@ -203,14 +208,11 @@ export default function ConverterPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('converter')}`}>
       <NavigationBar title='单位换算' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='常用单位快速换算'
-            description='支持长度、面积、重量、体积和温度，输入数值即可换算。'
-          />
+          <ToolIntroCard tool='converter' />
 
           <View className='card'>
             <Text className='card__title'>换算类型</Text>
@@ -232,9 +234,9 @@ export default function ConverterPage() {
                   <Text className='field-label'>输入数值</Text>
                   <Input
                     className='field-input'
-                    type='digit'
+                    type={activeCategory === 'temperature' ? 'text' : 'digit'}
                     value={fromValue}
-                    placeholder='请输入数值'
+                    placeholder={activeCategory === 'temperature' ? '可输入负数，例如 -10' : '请输入数值'}
                     placeholderClass='input-placeholder'
                     onInput={(e) => {
                       setFromValue(e.detail.value)
@@ -265,7 +267,8 @@ export default function ConverterPage() {
                 </View>
               </Picker>
 
-              <View className='swap-btn'
+              <View
+                className='swap-btn'
                 onClick={() => {
                   const nextValue = toValue !== '--' ? toValue : fromValue
                   setFromUnitIndex(toUnitIndex)
@@ -304,6 +307,7 @@ export default function ConverterPage() {
               换算结果
             </Text>
             <Text className='convert-result'>{toValue}</Text>
+            {!!error && <Text className='temperature-warning'>{error}</Text>}
             <Text className='helper-note'>
               {toUnitName}（{toUnitSymbol}）
             </Text>
@@ -311,6 +315,7 @@ export default function ConverterPage() {
               <Text
                 className='action-link'
                 onClick={() => {
+                  setError('')
                   setFromValue('')
                   setToValue('--')
                 }}

@@ -13,11 +13,12 @@
 }
 
 .page {
-  padding: 8px 16px 40px;
+  padding: 10px 16px 36px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
 }
 
 .card {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
   padding: 16px;
   border: 1px solid var(--card-border, #e5e8eb);
   border-radius: var(--radius-card, 12px);
@@ -35,7 +36,7 @@
 .card__title {
   display: block;
   color: var(--c-33, #1f2329);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -59,7 +60,7 @@
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
+  height: 48px;
   border-radius: var(--radius-control, 8px);
   background: var(--page-accent-weak, #eaf3ff);
   color: var(--page-accent, #1677ff);
@@ -186,7 +187,7 @@
   border-radius: var(--radius-control, 8px);
   background: var(--page-accent, #1677ff);
   color: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -194,7 +195,7 @@
   opacity: 0.45;
 }
 
-.primary-btn:active {
+.primary-btn.tool-pressed {
   background: var(--page-accent-hover, #4096ff);
 }
 
@@ -276,7 +277,7 @@
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
+  height: 48px;
   border-radius: var(--radius-control, 8px);
   background: var(--c-e6, #d8dde3);
   color: var(--c-99, #86909c);
@@ -324,4 +325,61 @@
 .is-disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+
+.uploader {
+  padding: 20px 12px;
+  background: var(--page-accent-weak);
+  border-color: var(--page-accent);
+  border-radius: 14px;
+}
+.upload-icon {
+  border-radius: 14px;
+  background: var(--page-accent);
+  color: white;
+}
+.upload-title,
+.upload-desc,
+.preview-title,
+.preview-desc,
+.compare-label,
+.compare-value,
+.compare-sub,
+.setting-label,
+.hint,
+.card__subtitle {
+  display: block;
+}
+.upload-title {
+  font-size: 15px;
+}
+.upload-desc {
+  color: #405574;
+}
+.option,
+.chip {
+  min-height: 42px;
+}
+.option.is-active .option__title,
+.chip.is-active .chip__title {
+  color: var(--page-accent);
+}
+.standalone-action {
+  margin: 0 0 14px;
+}
+.standalone-action .primary-btn {
+  margin-top: 0;
+}
+.compare-item {
+  background: var(--page-accent-weak);
+}
+.compare-value,
+.preview-desc,
+.hint {
+  word-break: break-all;
+}
+
+.uploader .upload-desc {
+  font-size: 12px;
+  line-height: 18px;
 }

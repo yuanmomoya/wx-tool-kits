@@ -54,26 +54,26 @@
 }
 .form-selected {
   background: white;
-  color: #185bd7;
+  color: var(--page-accent, #185bd7);
   font-weight: 600;
 }
 .form-chips .form-option {
   min-width: 21%;
-  background: #e9f0fb;
+  background: var(--page-accent-weak, #e9f0fb);
   font-size: 13px;
   line-height: 34px;
 }
 .form-chips .form-selected {
   color: white;
-  background: #185bd7;
+  background: var(--page-accent, #185bd7);
 }
 .form-space {
   margin-top: 12px;
 }
 .form-summary {
   padding: 20px;
-  background: #195dd6;
-  background-image: linear-gradient(120deg, #144dc1, #2675ea);
+  background: var(--page-accent, #195dd6);
+  background-image: linear-gradient(120deg, var(--page-accent-hover, #144dc1), var(--page-accent, #2675ea));
   border-radius: 19px;
   margin-bottom: 16px;
   color: white;
@@ -100,7 +100,7 @@
 .form-stat {
   flex: 1;
   min-width: 0;
-  color: #e2ecff;
+  color: rgba(255,255,255,.88);
   font-size: 12px;
 }
 .form-value {

@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   exportCanvasToTempFile,
   formatFileSize,
@@ -121,15 +121,14 @@ export default function ImageWatermarkPage() {
       return
     }
 
-    if (processing) return
+    if (processing || saving) return
     setProcessing(true)
 
     try {
       const { canvas, ctx } = await getCanvasNode('#watermarkCanvas')
       const image = await loadCanvasImage(canvas, originalPath)
       const target = getTargetSize(imageInfo)
-      const opacity =
-        opacityOptions.find((item) => item.id === opacityId)?.value || opacityOptions[1].value
+      const opacity = opacityOptions.find((item) => item.id === opacityId)?.value || opacityOptions[1].value
 
       canvas.width = target.width
       canvas.height = target.height
@@ -197,14 +196,17 @@ export default function ImageWatermarkPage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('image-watermark')}`}>
       <NavigationBar title='图片加水印' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={outputPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='给证件照加用途水印'
-            description='办理银行卡、入园登记、租房登记等场景，安全检测后在本地加水印。'
-          />
+          <ToolIntroCard tool='image-watermark' />
 
           <View className='card'>
             <View className='card__head'>
@@ -230,6 +232,7 @@ export default function ImageWatermarkPage() {
                 <View>
                   <Text className='upload-title'>选择一张证件或材料图片</Text>
                   <Text className='upload-desc'>支持从相册选择或直接拍照</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
@@ -241,6 +244,7 @@ export default function ImageWatermarkPage() {
               <Text className='card__subtitle'>斜向重复覆盖</Text>
             </View>
             <Textarea
+              disabled={processing}
               className='field-textarea'
               value={watermarkText}
               maxlength={48}
@@ -263,7 +267,7 @@ export default function ImageWatermarkPage() {
                       processing ? 'is-disabled' : ''
                     }`}
                     onClick={() => {
-                      if (processing) return
+                      if (processing || saving) return
                       setOpacityId(item.id)
                       setOutputPath('')
                     }}
@@ -275,57 +279,49 @@ export default function ImageWatermarkPage() {
             </View>
 
             <View
-              className={`primary-btn ${processing ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${!originalPath || saving || processing ? 'is-disabled' : ''}`}
               onClick={onGenerate}
             >
               {processing ? '生成中…' : '生成水印图'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>生成结果</Text>
-              <Text className='card__subtitle'>{outputPath ? '已生成' : '待生成'}</Text>
-            </View>
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>原图</Text>
-                <Text className='compare-value'>{originalSize}</Text>
-                <Text className='compare-sub'>{originalDimensions}</Text>
+          {outputPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>生成结果</Text>
+                <Text className='card__subtitle'>已生成</Text>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>输出</Text>
-                <Text className='compare-value'>{outputSize}</Text>
-                <Text className='compare-sub'>{outputDimensions}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>原图</Text>
+                  <Text className='compare-value'>{originalSize}</Text>
+                  <Text className='compare-sub'>{originalDimensions}</Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>输出</Text>
+                  <Text className='compare-value'>{outputSize}</Text>
+                  <Text className='compare-sub'>{outputDimensions}</Text>
+                </View>
               </View>
-            </View>
-            {outputPath ? (
               <Image
                 className='result-preview'
                 src={outputPath}
                 mode='aspectFit'
-                onClick={() =>
-                  Taro.previewImage({ current: outputPath, urls: [outputPath] })
-                }
+                onClick={() => Taro.previewImage({ current: outputPath, urls: [outputPath] })}
               />
-            ) : (
-              <Text className='result-empty'>填写水印并生成后，这里显示预览。</Text>
-            )}
-            <MediaResultActions
-              available={Boolean(outputPath)}
-              busy={saving}
-              title={outputPath ? '水印图片已生成' : '生成后可以保存到相册'}
-              desc='水印图片在本地生成'
-              onSave={onSave}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(outputPath)}
+                busy={saving}
+                title='水印图片已生成'
+                desc='水印图片在本地生成'
+                onSave={onSave}
+              />
+            </View>
+          ) : null}
 
-          <Canvas
-            type='2d'
-            id='watermarkCanvas'
-            canvasId='watermarkCanvas'
-            className='hidden-canvas'
-          />
+          <Canvas type='2d' id='watermarkCanvas' canvasId='watermarkCanvas' className='hidden-canvas' />
         </View>
       </ScrollView>
     </View>

@@ -3,8 +3,9 @@ import { Input, Picker, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 
+import { savingsPercent } from './price-compare.logic'
 import './price-compare.scss'
 
 type Unit = { label: string; symbol: string; factor: number }
@@ -141,7 +142,6 @@ export default function PriceComparePage() {
   const [comparedCount, setComparedCount] = useState(0)
   const [hasResult, setHasResult] = useState(false)
   const [resultTitle, setResultTitle] = useState('至少填写 2 个商品的价格和规格')
-  const [resultSummary, setResultSummary] = useState('')
   const [resultRows, setResultRows] = useState([
     { label: '最低单价', value: '--' },
     { label: '相比第二名', value: '--' },
@@ -182,7 +182,7 @@ export default function PriceComparePage() {
       ? validItems.filter((item) => Math.abs(item.unitPrice - bestPrice) < PRICE_EPSILON).length
       : 0
     const secondDiff = nextHasResult && secondItem ? secondItem.unitPrice - bestPrice : 0
-    const secondDiffPercent = nextHasResult && bestPrice > 0 ? (secondDiff / bestPrice) * 100 : 0
+    const secondDiffPercent = nextHasResult ? savingsPercent(bestPrice, secondItem.unitPrice) : 0
     const advantageText = getAdvantageText(secondDiff, secondDiffPercent, mode.unitTargetText)
 
     const nextItems = itemsWithName.map((item) => {
@@ -198,7 +198,8 @@ export default function PriceComparePage() {
 
     let title = '至少填写 2 个商品的价格和规格'
     if (nextHasResult) {
-      title = tiedBestCount > 1 ? `${tiedBestCount} 个商品单价持平` : `建议选第 ${bestItem.itemNumber} 个商品`
+      title =
+        tiedBestCount > 1 ? `${tiedBestCount} 个商品单价持平` : `建议选第 ${bestItem.itemNumber} 个商品`
     }
 
     setActiveMode(modeKey)
@@ -206,7 +207,6 @@ export default function PriceComparePage() {
     setComparedCount(validItems.length)
     setHasResult(nextHasResult)
     setResultTitle(title)
-    setResultSummary(nextHasResult ? advantageText : '')
     setResultRows([
       {
         label: '最低单价',
@@ -227,14 +227,11 @@ export default function PriceComparePage() {
   const unitOptions = compareModes[activeMode].units
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('price-compare')}`}>
       <NavigationBar title='比价计算' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='算出哪个商品更划算'
-            description='输入价格和规格，统一换算单价后进行比较。'
-          />
+          <ToolIntroCard tool='price-compare' />
 
           <View className='card'>
             <Text className='card__title'>比较方式</Text>
@@ -261,25 +258,23 @@ export default function PriceComparePage() {
               ))}
             </View>
 
-            {items.map((item) => (
+            {items.map((item, index) => (
               <View key={item.id} className={`item-card ${item.isBest ? 'is-best' : ''}`}>
                 <View className='item-head'>
-                  <Text className='item-title'>{item.displayName || `商品`}</Text>
-                  <Text
-                    className='item-remove'
-                    onClick={() => {
-                      if (items.length <= 2) {
-                        Taro.showToast({ title: '至少保留 2 个商品', icon: 'none' })
-                        return
-                      }
-                      applyCompareState(
-                        activeMode,
-                        items.filter((row) => row.id !== item.id)
-                      )
-                    }}
-                  >
-                    删除
-                  </Text>
+                  <Text className='item-title'>{item.displayName || `商品 ${index + 1}`}</Text>
+                  {items.length > 2 && (
+                    <Text
+                      className='item-remove'
+                      onClick={() => {
+                        applyCompareState(
+                          activeMode,
+                          items.filter((row) => row.id !== item.id),
+                        )
+                      }}
+                    >
+                      删除
+                    </Text>
+                  )}
                 </View>
                 <View className='field-list'>
                   <View className='field-row'>
@@ -287,6 +282,7 @@ export default function PriceComparePage() {
                       <Text className='field-label'>名称（可选）</Text>
                       <Input
                         className='field-input'
+                        maxlength={20}
                         value={item.name}
                         placeholder='例如 A 品牌'
                         placeholderClass='input-placeholder'
@@ -366,36 +362,35 @@ export default function PriceComparePage() {
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>比较结果</Text>
-                <Text className='result-value result-value-sm'>{resultTitle}</Text>
-              </View>
-              <Text className='result-badge'>{hasResult ? `${comparedCount} 个有效` : '待比较'}</Text>
-            </View>
-            <View className='summary-grid'>
-              {resultRows.map((row) => (
-                <View key={row.label} className='summary-item'>
-                  <Text className='summary-label'>{row.label}</Text>
-                  <Text className='summary-value'>{row.value}</Text>
+          {hasResult ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>比较结果</Text>
+                  <Text className='result-value result-value-sm'>{resultTitle}</Text>
                 </View>
-              ))}
-            </View>
-            {hasResult ? (
+                <Text className='result-badge'>{`${comparedCount} 个有效`}</Text>
+              </View>
+              <View className='summary-grid'>
+                {resultRows.map((row) => (
+                  <View key={row.label} className='summary-item'>
+                    <Text className='summary-label'>{row.label}</Text>
+                    <Text className='summary-value'>{row.value}</Text>
+                  </View>
+                ))}
+              </View>
               <>
-                <Text className='detail-desc'>{resultSummary}</Text>
                 <Text
                   className='reset-link'
-                  onClick={() => applyCompareState(activeMode, [createItem(activeMode), createItem(activeMode)])}
+                  onClick={() =>
+                    applyCompareState(activeMode, [createItem(activeMode), createItem(activeMode)])
+                  }
                 >
                   重新填写
                 </Text>
               </>
-            ) : (
-              <Text className='result-empty'>至少填写 2 个商品的价格和规格后，会自动比较单价。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

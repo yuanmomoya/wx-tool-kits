@@ -2,7 +2,7 @@ import { ScrollView, Text, View } from '@tarojs/components'
 import { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 
 import './guide.scss'
 
@@ -20,7 +20,7 @@ const quickSteps = [
   {
     number: '3',
     title: '点击开始处理',
-    desc: '确认设置后点击蓝色按钮。图片较大、视频较长时会多等一会儿，处理过程中不要连续点击。',
+    desc: '确认设置后点击操作按钮。图片较大、视频较长时会多等一会儿，处理过程中不要连续点击。',
   },
   {
     number: '4',
@@ -66,19 +66,22 @@ const categoryTips = [
 const commonQuestions = [
   {
     question: '按钮为什么点不了？',
-    answer: '通常是必填内容还没填、图片还没选，或者上一次处理还没结束。看看页面上的灰色提示，补齐后按钮会自动变蓝。',
+    answer: '通常是必填内容还没填、图片还没选，或者上一次处理还没结束。看看页面上的灰色提示，补齐后再试。',
   },
   {
     question: '我的图片和视频会被上传吗？',
-    answer: '图片会临时上传到微信云环境进行内容安全检测，检测后立即删除；图片加工和视频处理在手机本地完成，结果只提供保存到相册。',
+    answer:
+      '图片会临时上传到微信云环境进行内容安全检测，检测后会请求删除临时文件。图片加工和视频处理在手机本地完成。',
   },
   {
     question: '计算结果一定准确吗？',
-    answer: '计算工具适合快速估算和比较。房贷、工资、退休等结果会受地区、时间和政策影响，办理业务时请以合同或官方结果为准。',
+    answer:
+      '计算工具适合快速估算和比较。房贷、工资、退休等结果会受地区、时间和政策影响，办理业务时请以合同或官方结果为准。',
   },
   {
     question: '换手机后记录还在吗？',
-    answer: '打牌记账等本地记录只保存在当前设备和当前微信环境。清理微信数据、重装小程序或换手机后，记录可能无法恢复。',
+    answer:
+      '打牌记账等本地记录只保存在当前设备和当前微信环境。清理微信数据、重装小程序或换手机后，记录可能无法恢复。',
   },
   {
     question: '搜索为什么没有网页结果？',
@@ -97,14 +100,11 @@ export default function GuidePage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('guide')}`}>
       <NavigationBar title='新手指南' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='四步就能用'
-            description='找到工具、填好内容、开始处理、保存结果。大多数功能都按这个顺序操作。'
-          />
+          <ToolIntroCard tool='guide' />
 
           <View className='card'>
             <Text className='card__title'>最简单的使用方法</Text>
@@ -160,7 +160,9 @@ export default function GuidePage() {
 
           <View className='notice-card'>
             <Text className='notice-card__title'>放心使用</Text>
-            <Text className='notice-card__text'>图片会先进行内容安全检测，加工和视频处理在本地完成；计算结果只作参考；重要记录请自己留好备份。</Text>
+            <Text className='notice-card__text'>
+              图片会先进行内容安全检测，加工和视频处理在本地完成；计算结果只作参考；重要记录请自己留好备份。
+            </Text>
           </View>
         </View>
       </ScrollView>

@@ -104,6 +104,8 @@ export default function MortgagePage() {
 
   return (
     <ToolkitPage
+      tool='mortgage'
+      showIntro={!plans}
       title='房贷计算器'
       error={error}
       scrollKey={plans ? 'summary' : 'inputs'}

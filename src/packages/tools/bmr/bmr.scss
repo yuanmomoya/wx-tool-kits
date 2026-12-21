@@ -114,3 +114,8 @@
   color: var(--c-99, #86909c);
   font-size: 13px;
 }
+
+.activity-selector { flex-direction: row; flex-wrap: wrap; justify-content: space-between; }
+.activity-btn { width: calc(50% - 4px); box-sizing: border-box; }
+.activity-label, .activity-desc { display: block; }
+.gender-chip { min-width: 60px; }

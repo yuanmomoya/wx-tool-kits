@@ -4,7 +4,7 @@ import type { ITouchEvent } from '@tarojs/components/types/common'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 
 import './ruler.scss'
 
@@ -221,32 +221,35 @@ export default function RulerPage() {
     [calibrationMax],
   )
 
-  const rebuildRuler = useCallback((nextPxPerMm: number, width = windowWidth) => {
-    const safePxPerMm = Number(nextPxPerMm) || getEstimatedPxPerMm(width)
-    const rulerLengthMm = 20 * 10
+  const rebuildRuler = useCallback(
+    (nextPxPerMm: number, width = windowWidth) => {
+      const safePxPerMm = Number(nextPxPerMm) || getEstimatedPxPerMm(width)
+      const rulerLengthMm = 20 * 10
 
-    setPxPerMm(safePxPerMm)
-    setPxPerMmText(formatNumber(safePxPerMm))
-    setTickSize(safePxPerMm)
-    setRulerTicks(buildTicks(rulerLengthMm))
-    setRulerHeight(Math.round(rulerLengthMm * safePxPerMm))
-  }, [windowWidth])
+      setPxPerMm(safePxPerMm)
+      setPxPerMmText(formatNumber(safePxPerMm))
+      setTickSize(safePxPerMm)
+      setRulerTicks(buildTicks(rulerLengthMm))
+      setRulerHeight(Math.round(rulerLengthMm * safePxPerMm))
+    },
+    [windowWidth],
+  )
 
   const initRuler = useCallback(() => {
     const windowSize = getWindowSize()
     const nextPanelHeight = getPanelHeight(windowSize.height)
     const nextCalibrationMax = getCalibrationMax(nextPanelHeight)
     const stored = readCalibration()
-    const storedStandardIndex = stored ? standardOptions.findIndex((item) => item.id === stored.standardId) : -1
+    const storedStandardIndex = stored
+      ? standardOptions.findIndex((item) => item.id === stored.standardId)
+      : -1
     const nextStandardIndex = storedStandardIndex >= 0 ? storedStandardIndex : DEFAULT_STANDARD_INDEX
     const standard = standardOptions[nextStandardIndex]
     const nextCustomLengthInput =
       stored && stored.standardId === 'custom'
         ? String(stored.customLengthInput || stored.standardLength || '')
         : ''
-    const nextStandardLength = standard.custom
-      ? getLengthFromInput(nextCustomLengthInput)
-      : standard.length
+    const nextStandardLength = standard.custom ? getLengthFromInput(nextCustomLengthInput) : standard.length
     const nextPxPerMm = stored ? stored.pxPerMm : getEstimatedPxPerMm(windowSize.width)
     const nextCalibrationPx = clamp(Math.round(nextPxPerMm * nextStandardLength), 160, nextCalibrationMax)
 
@@ -280,9 +283,7 @@ export default function RulerPage() {
     setWindowWidth(windowSize.width)
     setCalibrationMax(nextCalibrationMax)
     setPanelHeight(nextPanelHeight)
-    setDimensionWarning((prev) =>
-      hasCalibration ? '屏幕方向或窗口尺寸变化后，建议重新校准一次。' : prev,
-    )
+    setDimensionWarning((prev) => (hasCalibration ? '屏幕方向或窗口尺寸变化后，建议重新校准一次。' : prev))
     syncCalibrationLine(calibrationPx, nextCalibrationMax)
     rebuildRuler(pxPerMm, windowSize.width)
   }, [calibrationPx, hasCalibration, pxPerMm, rebuildRuler, syncCalibrationLine])
@@ -417,14 +418,11 @@ export default function RulerPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('ruler')}`}>
       <NavigationBar title='校准尺子' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='左边校准，右边测量'
-            description='竖向比较更适合手机屏幕，银行卡长边也能放下。'
-          />
+          <ToolIntroCard tool='ruler' />
 
           <View className='card'>
             <View className='card__head'>
@@ -538,7 +536,7 @@ export default function RulerPage() {
             </View>
 
             <View className='button-row action-row'>
-              <View className='calc-btn' onClick={onSaveCalibration}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onSaveCalibration}>
                 保存校准
               </View>
               <View className='secondary-btn' onClick={onResetCalibration}>

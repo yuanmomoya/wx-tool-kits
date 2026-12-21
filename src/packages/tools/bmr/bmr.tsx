@@ -3,7 +3,7 @@ import { Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { calculateEnergyPlan } from './bmr.logic'
 
 import './bmr.scss'
@@ -98,14 +98,17 @@ export default function BmrPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('bmr')}`}>
       <NavigationBar title='基础代谢率' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='估算每天的热量消耗'
-            description='输入基础身体数据和活动水平，计算 BMR 与每日总消耗。'
-          />
+          <ToolIntroCard tool='bmr' />
 
           <View className='card'>
             <Text className='card__title'>基础数据</Text>
@@ -205,41 +208,39 @@ export default function BmrPage() {
                 </View>
               ))}
             </View>
-            <Text className='helper-note'>
-              BMR 是静息状态的基础消耗，TDEE 会结合你的活动水平一起估算。
-            </Text>
+            <Text className='helper-note'>BMR 是静息状态的基础消耗，TDEE 会结合你的活动水平一起估算。</Text>
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 计算 BMR
               </View>
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>基础代谢率 BMR</Text>
-                <View className='result-value-row'>
-                  <Text className='result-value'>{result.bmr}</Text>
-                  <Text className='result-unit'>千卡/天</Text>
+          {hasResult ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>基础代谢率 BMR</Text>
+                  <View className='result-value-row'>
+                    <Text className='result-value'>{result.bmr}</Text>
+                    <Text className='result-unit'>千卡/天</Text>
+                  </View>
+                </View>
+                <Text className='result-badge'>{result.activityLabel}</Text>
+              </View>
+
+              <View className='summary-grid'>
+                <View className='summary-item'>
+                  <Text className='summary-label'>每日总消耗 TDEE</Text>
+                  <Text className='summary-value'>{result.tdee}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>估算方式</Text>
+                  <Text className='summary-value'>Mifflin-St Jeor</Text>
+                  <Text className='summary-note'>根据年龄、身高、体重和性别估算基础代谢</Text>
                 </View>
               </View>
-              <Text className='result-badge'>{hasResult ? result.activityLabel : '待计算'}</Text>
-            </View>
 
-            <View className='summary-grid'>
-              <View className='summary-item'>
-                <Text className='summary-label'>每日总消耗 TDEE</Text>
-                <Text className='summary-value'>{result.tdee}</Text>
-              </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>估算方式</Text>
-                <Text className='summary-value'>Mifflin-St Jeor</Text>
-                <Text className='summary-note'>根据年龄、身高、体重和性别估算基础代谢</Text>
-              </View>
-            </View>
-
-            {hasResult ? (
               <View className='detail-card'>
                 <Text className='detail-desc'>{result.summary}</Text>
                 <View className='goal-grid'>
@@ -264,10 +265,8 @@ export default function BmrPage() {
                   重新填写
                 </Text>
               </View>
-            ) : (
-              <Text className='result-empty'>完成填写后，这里会显示基础代谢、每日总消耗和热量参考。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

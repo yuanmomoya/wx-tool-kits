@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Canvas, Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   exportCanvasToTempFile,
   formatFileSize,
@@ -14,11 +14,10 @@ import {
 } from '@/utils/canvas'
 import { chooseImages } from '@/utils/image-picker'
 import { isSaveCancel, saveImageToAlbum } from '@/utils/image-save'
-import { createResizePlan, normalizeResizeSize } from './image-resize.logic'
+import { createResizePlan, isValidResizeTarget } from './image-resize.logic'
 
 import './image-resize.scss'
 
-const MAX_EXPORT_SIDE = 4096
 const DEFAULT_CUSTOM = { width: '800', height: '800' }
 
 const sizeTemplates = [
@@ -43,18 +42,12 @@ const exportFormats = [
 
 type ImageInfo = { width: number; height: number; size: number }
 
-function getCustomSize(width: string, height: string) {
-  return normalizeResizeSize(Number(width) || Number(DEFAULT_CUSTOM.width), Number(height) || Number(DEFAULT_CUSTOM.height))
-}
-
 export default function ImageResizePage() {
   const [activeTemplateId, setActiveTemplateId] = useState('one-inch')
   const [fitMode, setFitMode] = useState<(typeof fitModes)[number]['id']>('cover')
   const [exportFormat, setExportFormat] = useState<(typeof exportFormats)[number]['id']>('jpg')
   const [customWidth, setCustomWidth] = useState(DEFAULT_CUSTOM.width)
   const [customHeight, setCustomHeight] = useState(DEFAULT_CUSTOM.height)
-  const [targetWidth, setTargetWidth] = useState(295)
-  const [targetHeight, setTargetHeight] = useState(413)
   const [originalPath, setOriginalPath] = useState('')
   const [outputPath, setOutputPath] = useState('')
   const [originalSize, setOriginalSize] = useState('--')
@@ -66,7 +59,11 @@ export default function ImageResizePage() {
   const [processing, setProcessing] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const targetText = useMemo(() => `${targetWidth} × ${targetHeight} px`, [targetWidth, targetHeight])
+  const template = sizeTemplates.find((item) => item.id === activeTemplateId) || sizeTemplates[0]
+  const width = activeTemplateId === 'custom' ? Number(customWidth) : template.width
+  const height = activeTemplateId === 'custom' ? Number(customHeight) : template.height
+  const validSize = isValidResizeTarget(width, height)
+  const targetText = validSize ? `${width} × ${height} px` : '宽高需为 50 至 4096 的整数'
 
   const loadImage = async (filePath: string, knownSize?: number) => {
     try {
@@ -94,15 +91,8 @@ export default function ImageResizePage() {
   }
 
   const applyTemplate = (id: string) => {
-    if (processing) return
-    const template = sizeTemplates.find((item) => item.id === id) || sizeTemplates[0]
-    const next =
-      id === 'custom'
-        ? getCustomSize(customWidth, customHeight)
-        : { width: template.width, height: template.height }
+    if (processing || saving) return
     setActiveTemplateId(id)
-    setTargetWidth(next.width)
-    setTargetHeight(next.height)
     setOutputPath('')
     setOutputSize('--')
     setOutputDimensions('--')
@@ -112,12 +102,9 @@ export default function ImageResizePage() {
   const setCustomSize = (patch: { customWidth?: string; customHeight?: string }) => {
     const nextWidth = patch.customWidth ?? customWidth
     const nextHeight = patch.customHeight ?? customHeight
-    const size = getCustomSize(nextWidth, nextHeight)
     setCustomWidth(nextWidth)
     setCustomHeight(nextHeight)
     setActiveTemplateId('custom')
-    setTargetWidth(size.width)
-    setTargetHeight(size.height)
     setOutputPath('')
     setOutputSize('--')
     setOutputDimensions('--')
@@ -144,21 +131,11 @@ export default function ImageResizePage() {
       return
     }
 
-    const width = Math.round(Number(targetWidth))
-    const height = Math.round(Number(targetHeight))
-    if (
-      !Number.isFinite(width) ||
-      !Number.isFinite(height) ||
-      width < 50 ||
-      height < 50 ||
-      width > MAX_EXPORT_SIDE ||
-      height > MAX_EXPORT_SIDE
-    ) {
-      Taro.showToast({ title: '尺寸范围不太对', icon: 'none' })
+    if (!validSize) {
+      Taro.showToast({ title: '请填写 50 至 4096 的整数像素值', icon: 'none' })
       return
     }
-
-    if (processing) return
+    if (processing || saving) return
     setProcessing(true)
 
     try {
@@ -219,14 +196,17 @@ export default function ImageResizePage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('image-resize')}`}>
       <NavigationBar title='图片改尺寸' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={outputPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='裁成指定尺寸'
-            description='报名照、头像、上传材料图，本地处理后保存。'
-          />
+          <ToolIntroCard tool='image-resize' />
 
           <View className='card'>
             <View className='card__head'>
@@ -252,6 +232,7 @@ export default function ImageResizePage() {
                 <View>
                   <Text className='upload-title'>选择一张图片</Text>
                   <Text className='upload-desc'>支持从相册选择或直接拍照</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
@@ -283,6 +264,7 @@ export default function ImageResizePage() {
                 <View className='custom-field'>
                   <Text className='setting-label'>宽度</Text>
                   <Input
+                    disabled={processing}
                     className='field-input'
                     type='number'
                     value={customWidth}
@@ -292,6 +274,7 @@ export default function ImageResizePage() {
                 <View className='custom-field'>
                   <Text className='setting-label'>高度</Text>
                   <Input
+                    disabled={processing}
                     className='field-input'
                     type='number'
                     value={customHeight}
@@ -311,7 +294,7 @@ export default function ImageResizePage() {
                       processing ? 'is-disabled' : ''
                     }`}
                     onClick={() => {
-                      if (processing) return
+                      if (processing || saving) return
                       setFitMode(item.id)
                       setOutputPath('')
                     }}
@@ -333,7 +316,7 @@ export default function ImageResizePage() {
                       processing ? 'is-disabled' : ''
                     }`}
                     onClick={() => {
-                      if (processing) return
+                      if (processing || saving) return
                       setExportFormat(item.id)
                       setOutputPath('')
                     }}
@@ -346,50 +329,47 @@ export default function ImageResizePage() {
             </View>
 
             <View
-              className={`primary-btn ${processing ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${!originalPath || !validSize || saving || processing ? 'is-disabled' : ''}`}
               onClick={onProcess}
             >
               {processing ? '处理中…' : '生成图片'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>处理结果</Text>
-              <Text className='card__subtitle'>{outputPath ? qualityText : '待生成'}</Text>
-            </View>
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>原图</Text>
-                <Text className='compare-value'>{originalSize}</Text>
-                <Text className='compare-sub'>{originalDimensions}</Text>
+          {outputPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>处理结果</Text>
+                <Text className='card__subtitle'>{qualityText}</Text>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>输出</Text>
-                <Text className='compare-value'>{outputSize}</Text>
-                <Text className='compare-sub'>{outputDimensions}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>原图</Text>
+                  <Text className='compare-value'>{originalSize}</Text>
+                  <Text className='compare-sub'>{originalDimensions}</Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>输出</Text>
+                  <Text className='compare-value'>{outputSize}</Text>
+                  <Text className='compare-sub'>{outputDimensions}</Text>
+                </View>
               </View>
-            </View>
-            {outputPath ? (
               <Image
                 className='result-preview'
                 src={outputPath}
                 mode='aspectFit'
-                onClick={() =>
-                  Taro.previewImage({ current: outputPath, urls: [outputPath] })
-                }
+                onClick={() => Taro.previewImage({ current: outputPath, urls: [outputPath] })}
               />
-            ) : (
-              <Text className='result-empty'>选择图片并生成后，这里显示预览。</Text>
-            )}
-            <MediaResultActions
-              available={Boolean(outputPath)}
-              busy={saving}
-              title={outputPath ? '尺寸图片已生成' : '生成后可以保存到相册'}
-              desc='尺寸图片在本地生成'
-              onSave={onSave}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(outputPath)}
+                busy={saving}
+                title='尺寸图片已生成'
+                desc='尺寸图片在本地生成'
+                onSave={onSave}
+              />
+            </View>
+          ) : null}
 
           <Canvas type='2d' id='resizeCanvas' canvasId='resizeCanvas' className='hidden-canvas' />
         </View>

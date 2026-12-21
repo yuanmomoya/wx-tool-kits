@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   exportCanvasToTempFile,
   formatFileSize,
@@ -81,7 +81,7 @@ export default function LongImagePage() {
   }
 
   const moveImage = (index: number, offset: number) => {
-    if (generating) return
+    if (generating || saving) return
     const to = index + offset
     if (index < 0 || to < 0 || index >= images.length || to >= images.length) return
     const next = images.slice()
@@ -93,7 +93,7 @@ export default function LongImagePage() {
   }
 
   const onRemoveImage = (index: number) => {
-    if (generating) return
+    if (generating || saving) return
     const next = images.filter((_, i) => i !== index)
     setImages(next)
     setOutputPath('')
@@ -138,7 +138,7 @@ export default function LongImagePage() {
       Taro.showToast({ title: '请至少选择 2 张图片', icon: 'none' })
       return
     }
-    if (generating) return
+    if (generating || saving) return
 
     setGenerating(true)
     setResultNote('正在拼接')
@@ -221,14 +221,17 @@ export default function LongImagePage() {
   }))
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('long-image')}`}>
       <NavigationBar title='长图拼接' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={outputPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='多张截图合成一张长图'
-            description='适合手动分段截图，选图通过安全检测后在本地拼接。'
-          />
+          <ToolIntroCard tool='long-image' />
 
           <View className='card'>
             <View className='card__head'>
@@ -250,6 +253,7 @@ export default function LongImagePage() {
               <View>
                 <Text className='upload-title'>{images.length ? '继续添加图片' : '选择多张截图'}</Text>
                 <Text className='upload-desc'>从相册选择或直接拍照，按顺序拼接，最多 9 张</Text>
+                <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
               </View>
             </View>
 
@@ -269,16 +273,16 @@ export default function LongImagePage() {
                         className={`list-action ${index === 0 ? 'is-disabled' : ''}`}
                         onClick={() => moveImage(index, -1)}
                       >
-                        ↑
+                        上移
                       </Text>
                       <Text
                         className={`list-action ${index === images.length - 1 ? 'is-disabled' : ''}`}
                         onClick={() => moveImage(index, 1)}
                       >
-                        ↓
+                        下移
                       </Text>
                       <Text className='list-action danger' onClick={() => onRemoveImage(index)}>
-                        删
+                        删除
                       </Text>
                     </View>
                   </View>
@@ -287,50 +291,53 @@ export default function LongImagePage() {
             ) : null}
           </View>
 
-          <View className='card'>
+          <View className='standalone-action'>
             <View
-              className={`primary-btn ${generating ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${images.length < 2 || saving || generating ? 'is-disabled' : ''}`}
               onClick={onGenerate}
             >
-              {generating ? '正在生成…' : outputPath ? '重新生成长图' : '生成长图'}
+              {images.length < 2
+                ? `再选 ${2 - images.length} 张图片即可拼接`
+                : generating
+                  ? '正在生成…'
+                  : outputPath
+                    ? '重新生成长图'
+                    : '生成长图'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>拼接结果</Text>
-              <Text className='card__subtitle'>{resultNote}</Text>
-            </View>
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>体积</Text>
-                <Text className='compare-value'>{outputSize}</Text>
+          {outputPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>拼接结果</Text>
+                <Text className='card__subtitle'>{resultNote}</Text>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>尺寸</Text>
-                <Text className='compare-value dim'>{outputDimensions}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>体积</Text>
+                  <Text className='compare-value'>{outputSize}</Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>尺寸</Text>
+                  <Text className='compare-value dim'>{outputDimensions}</Text>
+                </View>
               </View>
-            </View>
-            {outputPath ? (
               <Image
                 className='result-preview'
                 src={outputPath}
-                mode='widthFix'
-                onClick={() =>
-                  Taro.previewImage({ current: outputPath, urls: [outputPath] })
-                }
+                mode='aspectFit'
+                onClick={() => Taro.previewImage({ current: outputPath, urls: [outputPath] })}
               />
-            ) : (
-              <Text className='result-empty'>至少两张图即可生成长图。</Text>
-            )}
-            <MediaResultActions
-              available={Boolean(outputPath)}
-              busy={saving}
-              title={outputPath ? '长图已生成' : '生成后可以保存到相册'}
-              desc='长图只在本地生成'
-              onSave={onSave}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(outputPath)}
+                busy={saving}
+                title='长图已生成'
+                desc='点按缩略图查看完整长图'
+                onSave={onSave}
+              />
+            </View>
+          ) : null}
 
           <Canvas type='2d' id='stitchCanvas' canvasId='stitchCanvas' className='hidden-canvas' />
         </View>

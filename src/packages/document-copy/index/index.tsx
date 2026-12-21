@@ -1,3 +1,4 @@
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, Image, Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline, useUnload } from '@tarojs/taro'
@@ -94,7 +95,8 @@ export default function DocumentCopyPage() {
   const [pairLayout, setPairLayout] = useState<PairLayout>('vertical')
   const [items, setItems] = useState<MaterialItem[]>([])
   const [activeId, setActiveId] = useState('')
-  const [watermarkPresetId, setWatermarkPresetId] = useState<(typeof WATERMARK_PRESETS)[number]['id']>('off')
+  const [watermarkPresetId, setWatermarkPresetId] =
+    useState<(typeof WATERMARK_PRESETS)[number]['id']>('off')
   const [customWatermark, setCustomWatermark] = useState('')
   const [opacityId, setOpacityId] = useState<WatermarkOpacityId>('medium')
   const [outputPath, setOutputPath] = useState('')
@@ -112,7 +114,7 @@ export default function DocumentCopyPage() {
   const pdfCacheRef = useRef(createLazyPdfCache())
   const panTouchRef = useRef<{ x: number; y: number; crop: CropState } | null>(null)
 
-  const isBusy = generating || pdfGenerating
+  const isBusy = generating || pdfGenerating || saving
   const watermarkEnabled = watermarkPresetId !== 'off'
   const maxCount = mode === 'id-card' ? 2 : MAX_MATERIALS
   const remainCount = Math.max(0, maxCount - items.length)
@@ -212,9 +214,12 @@ export default function DocumentCopyPage() {
   }
 
   const onChooseImages = async () => {
-    if (isBusy || saving) return
+    if (isBusy) return
     if (remainCount <= 0) {
-      Taro.showToast({ title: mode === 'id-card' ? '身份证只需正反面两张' : `最多选择 ${MAX_MATERIALS} 张`, icon: 'none' })
+      Taro.showToast({
+        title: mode === 'id-card' ? '身份证只需正反面两张' : `最多选择 ${MAX_MATERIALS} 张`,
+        icon: 'none',
+      })
       return
     }
 
@@ -283,7 +288,7 @@ export default function DocumentCopyPage() {
   }
 
   const onClearImages = () => {
-    if (isBusy || saving) return
+    if (isBusy) return
     updateItems([])
     setActiveId('')
   }
@@ -539,7 +544,7 @@ export default function DocumentCopyPage() {
       Taro.showToast({ title: '请先生成排版', icon: 'none' })
       return
     }
-    if (saving || isBusy) return
+    if (isBusy) return
     setSaving(true)
     setBusyAction('save')
     try {
@@ -562,7 +567,7 @@ export default function DocumentCopyPage() {
       Taro.showToast({ title: '请先生成排版', icon: 'none' })
       return
     }
-    if (pdfGenerating) return
+    if (isBusy) return
     try {
       const path = await ensurePdf()
       await Taro.openDocument({
@@ -581,7 +586,7 @@ export default function DocumentCopyPage() {
       Taro.showToast({ title: '请先生成排版', icon: 'none' })
       return
     }
-    if (pdfGenerating) return
+    if (isBusy) return
     const taroApi = Taro as any
     if (
       typeof taroApi.shareFileMessage !== 'function' ||
@@ -611,25 +616,29 @@ export default function DocumentCopyPage() {
     title: '证件材料复印排版：一键排成 A4',
   }))
 
-  const editorImageStyle = activeItem && activeSlot && editorPlacement
-    ? {
-        width: `${(editorPlacement.drawWidth / activeSlot.width) * 100}%`,
-        height: `${(editorPlacement.drawHeight / activeSlot.height) * 100}%`,
-        left: `${(editorPlacement.centerX / activeSlot.width) * 100}%`,
-        top: `${(editorPlacement.centerY / activeSlot.height) * 100}%`,
-        transform: `translate(-50%, -50%) rotate(${editorPlacement.rotation}deg)`,
-      }
-    : undefined
+  const editorImageStyle =
+    activeItem && activeSlot && editorPlacement
+      ? {
+          width: `${(editorPlacement.drawWidth / activeSlot.width) * 100}%`,
+          height: `${(editorPlacement.drawHeight / activeSlot.height) * 100}%`,
+          left: `${(editorPlacement.centerX / activeSlot.width) * 100}%`,
+          top: `${(editorPlacement.centerY / activeSlot.height) * 100}%`,
+          transform: `translate(-50%, -50%) rotate(${editorPlacement.rotation}deg)`,
+        }
+      : undefined
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('document-copy')}`}>
       <NavigationBar title='证件材料复印排版' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={outputPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <View className='tool-intro-card'>
-            <Text className='tool-intro-card__title'>身份证正反面、材料图一键排成A4</Text>
-            <Text className='tool-intro-card__description'>本地排版生成 JPG 和单页 PDF，可选用途水印，不上传业务服务器。</Text>
-          </View>
+          <ToolIntroCard tool='document-copy' />
 
           <View className='card'>
             <View className='card__head'>
@@ -720,6 +729,7 @@ export default function DocumentCopyPage() {
                 <Text className='upload-desc'>
                   {mode === 'id-card' ? '需正反面两张，按真实身份证尺寸排版' : '最多 4 张，支持相册或拍照'}
                 </Text>
+                <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
               </View>
             </View>
 
@@ -785,13 +795,21 @@ export default function DocumentCopyPage() {
                   <View className='chip-row'>
                     <View
                       className={`chip ${activeItem.crop.fit === 'contain' ? 'is-active' : ''} ${isBusy ? 'is-disabled' : ''}`}
-                      onClick={() => patchActiveCrop((crop) => createDefaultCrop({ fit: 'contain', rotation: crop.rotation }))}
+                      onClick={() =>
+                        patchActiveCrop((crop) =>
+                          createDefaultCrop({ fit: 'contain', rotation: crop.rotation }),
+                        )
+                      }
                     >
                       <Text className='chip__title'>完整显示</Text>
                     </View>
                     <View
                       className={`chip ${activeItem.crop.fit === 'cover' ? 'is-active' : ''} ${isBusy ? 'is-disabled' : ''}`}
-                      onClick={() => patchActiveCrop((crop) => createDefaultCrop({ fit: 'cover', rotation: crop.rotation }))}
+                      onClick={() =>
+                        patchActiveCrop((crop) =>
+                          createDefaultCrop({ fit: 'cover', rotation: crop.rotation }),
+                        )
+                      }
                     >
                       <Text className='chip__title'>铺满裁切</Text>
                     </View>
@@ -807,18 +825,34 @@ export default function DocumentCopyPage() {
                   onTouchEnd={onEditorTouchEnd}
                   onTouchCancel={onEditorTouchEnd}
                 >
-                  <Image className='editor-image' src={activeItem.path} mode='scaleToFill' style={editorImageStyle as any} />
+                  <Image
+                    className='editor-image'
+                    src={activeItem.path}
+                    mode='scaleToFill'
+                    style={editorImageStyle as any}
+                  />
                 </View>
               </View>
-              <Text className='editor-hint'>预览与导出使用相同位置；完整显示模式默认保留材料全部内容。</Text>
+              <Text className='editor-hint'>
+                预览与导出使用相同位置；完整显示模式默认保留材料全部内容。
+              </Text>
               <View className='editor-tools'>
-                <View className='editor-btn' onClick={() => patchActiveCrop((crop) => zoomCrop(crop, crop.scale + 0.2))}>
+                <View
+                  className='editor-btn'
+                  onClick={() => patchActiveCrop((crop) => zoomCrop(crop, crop.scale + 0.2))}
+                >
                   放大
                 </View>
-                <View className='editor-btn' onClick={() => patchActiveCrop((crop) => zoomCrop(crop, crop.scale - 0.2))}>
+                <View
+                  className='editor-btn'
+                  onClick={() => patchActiveCrop((crop) => zoomCrop(crop, crop.scale - 0.2))}
+                >
                   缩小
                 </View>
-                <View className='editor-btn' onClick={() => patchActiveCrop((crop) => rotateCrop(crop, 90))}>
+                <View
+                  className='editor-btn'
+                  onClick={() => patchActiveCrop((crop) => rotateCrop(crop, 90))}
+                >
                   旋转 90°
                 </View>
                 <View className='editor-btn' onClick={() => patchActiveCrop((crop) => resetCrop(crop))}>
@@ -884,55 +918,54 @@ export default function DocumentCopyPage() {
             ) : null}
           </View>
 
-          <View className='card'>
+          <View className='standalone-action'>
             <View
-              className={`primary-btn ${isBusy ? 'is-disabled' : ''}`}
+              hoverClass='tool-pressed'
+              className={`primary-btn ${isBusy || items.length < (mode === 'id-card' ? 2 : 1) ? 'is-disabled' : ''}`}
               onClick={onGenerate}
             >
               {generating ? '正在生成…' : outputPath ? '重新生成' : '生成 A4 排版'}
             </View>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>生成结果</Text>
-              <Text className='card__subtitle'>{resultNote}</Text>
-            </View>
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>体积</Text>
-                <Text className='compare-value'>{outputSize}</Text>
+          {outputPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>生成结果</Text>
+                <Text className='card__subtitle'>{resultNote}</Text>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>尺寸</Text>
-                <Text className='compare-value'>{outputDimensions}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>体积</Text>
+                  <Text className='compare-value'>{outputSize}</Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>尺寸</Text>
+                  <Text className='compare-value'>{outputDimensions}</Text>
+                </View>
               </View>
-            </View>
-            {outputPath ? (
               <Image
                 className='result-preview'
                 src={outputPath}
                 mode='widthFix'
                 onClick={() => Taro.previewImage({ current: outputPath, urls: [outputPath] })}
               />
-            ) : (
-              <Text className='result-empty'>生成后可预览大图、保存 JPG，并预览或发送 PDF。</Text>
-            )}
-            <View className='result-actions'>
-              <View
-                className={`result-action is-primary ${outputPath && !saving && !isBusy ? 'is-enabled' : ''}`}
-                onClick={onSaveImage}
-              >
-                {busyAction === 'save' ? '保存中…' : '保存图片'}
-              </View>
-              <View className={`result-action ${outputPath && !pdfGenerating ? 'is-enabled' : ''}`} onClick={onPreviewPdf}>
-                {busyAction === 'pdf' ? '生成 PDF…' : '预览 PDF'}
-              </View>
-              <View className={`result-action ${outputPath && !pdfGenerating ? 'is-enabled' : ''}`} onClick={onSharePdf}>
-                发送 PDF
+              <View className='result-actions'>
+                <View
+                  className={`result-action is-primary ${!isBusy ? 'is-enabled' : ''}`}
+                  onClick={onSaveImage}
+                >
+                  {busyAction === 'save' ? '保存中…' : '保存图片'}
+                </View>
+                <View className={`result-action ${!isBusy ? 'is-enabled' : ''}`} onClick={onPreviewPdf}>
+                  {busyAction === 'pdf' ? '生成 PDF…' : '预览 PDF'}
+                </View>
+                <View className={`result-action ${!isBusy ? 'is-enabled' : ''}`} onClick={onSharePdf}>
+                  发送 PDF
+                </View>
               </View>
             </View>
-          </View>
+          ) : null}
 
           <Canvas
             type='2d'

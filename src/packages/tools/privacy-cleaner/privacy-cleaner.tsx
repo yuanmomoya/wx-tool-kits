@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   exportCanvasToTempFile,
   formatFileSize,
@@ -14,10 +14,7 @@ import {
 } from '@/utils/canvas'
 import { chooseImages } from '@/utils/image-picker'
 import { isSaveCancel, saveImageToAlbum } from '@/utils/image-save'
-import {
-  ImageMetadataScan,
-  inspectImageMetadata,
-} from '@/utils/image-metadata'
+import { ImageMetadataScan, inspectImageMetadata } from '@/utils/image-metadata'
 import { createPrivacyReencodePlan } from './privacy-cleaner.logic'
 
 import './privacy-cleaner.scss'
@@ -87,7 +84,12 @@ export default function PrivacyCleanerPage() {
     try {
       const { canvas, ctx } = await getCanvasNode('#privacyCleanerCanvas')
       const image = await loadCanvasImage(canvas, originalPath)
-      const target = createPrivacyReencodePlan(sourceInfo.width, sourceInfo.height, MAX_EXPORT_SIDE, scan.format)
+      const target = createPrivacyReencodePlan(
+        sourceInfo.width,
+        sourceInfo.height,
+        MAX_EXPORT_SIDE,
+        scan.format,
+      )
       const fileType = target.fileType
 
       canvas.width = target.width
@@ -162,14 +164,17 @@ export default function PrivacyCleanerPage() {
   const busy = scanning || processing || saving
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('privacy-cleaner')}`}>
       <NavigationBar title='照片隐私清理' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={outputPath ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='发送照片前，先清掉隐藏信息'
-            description='识别位置、设备、拍摄时间等信息，并在本机生成不带原始元数据的副本。'
-          />
+          <ToolIntroCard tool='privacy-cleaner' />
 
           <View className='card'>
             <View className='card__head'>
@@ -182,10 +187,13 @@ export default function PrivacyCleanerPage() {
                 <View className='preview-meta'>
                   <Text className='preview-title'>{scanning ? '正在读取隐藏信息…' : '照片已就绪'}</Text>
                   <Text className='preview-desc'>
-                    {formatFileSize(sourceInfo?.size)} / {sourceInfo ? `${sourceInfo.width} × ${sourceInfo.height}` : '--'} / {scan.format}
+                    {formatFileSize(sourceInfo?.size)} /{' '}
+                    {sourceInfo ? `${sourceInfo.width} × ${sourceInfo.height}` : '--'} / {scan.format}
                   </Text>
                 </View>
-                <View className='change-btn' onClick={onChooseImage}>更换</View>
+                <View className='change-btn' onClick={onChooseImage}>
+                  更换
+                </View>
               </View>
             ) : (
               <View className={`uploader ${busy ? 'is-disabled' : ''}`} onClick={onChooseImage}>
@@ -193,6 +201,7 @@ export default function PrivacyCleanerPage() {
                 <View>
                   <Text className='upload-title'>选择一张照片</Text>
                   <Text className='upload-desc'>仅支持从相册选择</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
@@ -207,7 +216,9 @@ export default function PrivacyCleanerPage() {
             </View>
 
             <View className='privacy-summary'>
-              <View className='privacy-summary__icon'>{hasMetadata ? '!' : '✓'}</View>
+              <View className='privacy-summary__icon'>
+                {!originalPath || scanning ? '…' : hasMetadata ? '!' : '✓'}
+              </View>
               <View className='privacy-summary__content'>
                 <Text className='privacy-summary__title'>
                   {!originalPath
@@ -241,6 +252,7 @@ export default function PrivacyCleanerPage() {
             )}
 
             <View
+              hoverClass='tool-pressed'
               className={`primary-btn ${!originalPath || busy ? 'is-disabled' : ''}`}
               onClick={onClean}
             >
@@ -249,24 +261,28 @@ export default function PrivacyCleanerPage() {
             <Text className='hint'>清理会重新编码图片，画面内容不变，文件体积可能略有变化。</Text>
           </View>
 
-          <View className='card'>
-            <View className='card__head'>
-              <Text className='card__title'>清理结果</Text>
-              <Text className='card__subtitle'>{outputPath ? '已生成并复检' : '待清理'}</Text>
-            </View>
-            <View className='compare-grid'>
-              <View className='compare-item'>
-                <Text className='compare-label'>原图</Text>
-                <Text className='compare-value'>{formatFileSize(sourceInfo?.size)}</Text>
-                <Text className='compare-sub'>{scan.items.length ? `${scan.items.length} 项隐私信息` : '未发现可显示信息'}</Text>
+          {outputPath ? (
+            <View id='tool-result' className='card'>
+              <View className='card__head'>
+                <Text className='card__title'>清理结果</Text>
+                <Text className='card__subtitle'>已生成并复检</Text>
               </View>
-              <View className='compare-item'>
-                <Text className='compare-label'>清理后</Text>
-                <Text className='compare-value'>{formatFileSize(outputSize)}</Text>
-                <Text className='compare-sub'>{outputPath ? `${outputScan.items.length} 项可识别信息` : '--'}</Text>
+              <View className='compare-grid'>
+                <View className='compare-item'>
+                  <Text className='compare-label'>原图</Text>
+                  <Text className='compare-value'>{formatFileSize(sourceInfo?.size)}</Text>
+                  <Text className='compare-sub'>
+                    {scan.items.length ? `${scan.items.length} 项隐私信息` : '未发现可显示信息'}
+                  </Text>
+                </View>
+                <View className='compare-item'>
+                  <Text className='compare-label'>清理后</Text>
+                  <Text className='compare-value'>{formatFileSize(outputSize)}</Text>
+                  <Text className='compare-sub'>
+                    {outputPath ? `${outputScan.items.length} 项可识别信息` : '--'}
+                  </Text>
+                </View>
               </View>
-            </View>
-            {outputPath ? (
               <>
                 <Image
                   className='result-preview'
@@ -280,17 +296,15 @@ export default function PrivacyCleanerPage() {
                     : '复检通过：未发现原图中的位置、设备、拍摄时间或描述信息。'}
                 </View>
               </>
-            ) : (
-              <Text className='result-empty'>清理完成后，这里会显示可保存的图片。</Text>
-            )}
-            <MediaResultActions
-              available={Boolean(outputPath)}
-              busy={saving}
-              title={outputPath ? '干净副本已就绪' : '清理后可以保存到相册'}
-              desc='保存的是清理后的副本'
-              onSave={onSave}
-            />
-          </View>
+              <MediaResultActions
+                available={Boolean(outputPath)}
+                busy={saving}
+                title='干净副本已就绪'
+                desc='保存的是清理后的副本'
+                onSave={onSave}
+              />
+            </View>
+          ) : null}
 
           <Canvas
             type='2d'

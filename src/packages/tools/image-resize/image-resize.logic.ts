@@ -21,3 +21,7 @@ export function createResizePlan(sourceWidth: number, sourceHeight: number, targ
 }
 
 export function getResizeExport(format: 'jpg' | 'png') { return { fileType: format, quality: format === 'jpg' ? 0.92 : 1 } }
+
+export function isValidResizeTarget(width: number, height: number) {
+  return [width, height].every(side => Number.isInteger(side) && side >= 50 && side <= 4096)
+}

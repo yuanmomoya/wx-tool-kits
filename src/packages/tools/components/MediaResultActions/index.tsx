@@ -19,7 +19,8 @@ export default function MediaResultActions({
   saveText = '保存到相册',
   onSave,
 }: MediaResultActionsProps) {
-  const enabled = available && !busy
+  if (!available) return null
+  const enabled = !busy
 
   return (
     <View className='media-result-actions'>
@@ -29,6 +30,7 @@ export default function MediaResultActions({
       </View>
       <View className='media-result-actions__buttons'>
         <View
+          hoverClass='tool-pressed'
           className={`media-result-action media-result-action--save ${enabled ? 'is-enabled' : ''}`}
           onClick={() => enabled && onSave()}
         >

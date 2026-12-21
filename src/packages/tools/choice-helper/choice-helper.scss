@@ -154,3 +154,7 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+
+.reel-item { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result-value-center { padding: 0 14px; text-align: center; word-break: break-all; }
+.option-chip { max-width: 100%; word-break: break-all; }

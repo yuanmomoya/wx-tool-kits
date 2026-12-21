@@ -32,7 +32,7 @@
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  background: #1761dd;
+  background: var(--page-accent, #1761dd);
   border-radius: 14px;
   color: white;
   font-size: 15px;
@@ -40,8 +40,8 @@
 }
 .kit-secondary {
   flex: 1;
-  background: #eaf2ff;
-  color: #185bd7;
+  background: var(--page-accent-weak, #eaf2ff);
+  color: var(--page-accent, #185bd7);
 }
 .kit-disabled {
   opacity: 0.45;
@@ -74,7 +74,7 @@
 .kit-link {
   display: flex;
   align-items: center;
-  color: #185bd7;
+  color: var(--page-accent, #185bd7);
   font-size: 13px;
   min-height: 32px;
 }

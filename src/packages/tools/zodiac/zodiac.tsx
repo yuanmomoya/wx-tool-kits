@@ -3,7 +3,7 @@ import { Picker, ScrollView, Text, View } from '@tarojs/components'
 import { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { getZodiac } from './zodiac.logic'
 
 import './zodiac.scss'
@@ -241,18 +241,26 @@ export default function ZodiacPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('zodiac')}`}>
       <NavigationBar title='星座查询' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult && zodiac ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='输入生日查询星座'
-            description='按公历生日匹配十二星座，并查看对应日期范围。'
-          />
+          <ToolIntroCard tool='zodiac' />
 
           <View className='card'>
             <Text className='card__title'>选择公历生日</Text>
-            <Picker mode='date' value={birthday || maxDate} end={maxDate} onChange={(e) => onDateChange(e.detail.value)}>
+            <Picker
+              mode='date'
+              value={birthday || maxDate}
+              end={maxDate}
+              onChange={(e) => onDateChange(e.detail.value)}
+            >
               <View className='field-row'>
                 <View className='field-main'>
                   <Text className='field-label'>出生日期</Text>
@@ -264,8 +272,8 @@ export default function ZodiacPage() {
             </Picker>
           </View>
 
-          <View className='result-card'>
-            {hasResult && zodiac ? (
+          {hasResult && zodiac ? (
+            <View id='tool-result' className='result-card'>
               <>
                 <View className='result-head'>
                   <View>
@@ -311,10 +319,8 @@ export default function ZodiacPage() {
                   重新选择
                 </Text>
               </>
-            ) : (
-              <Text className='result-empty'>选择出生日期后，这里会显示对应星座和简介。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
 
           <View className='card'>
             <Text className='card__title'>十二星座速览</Text>

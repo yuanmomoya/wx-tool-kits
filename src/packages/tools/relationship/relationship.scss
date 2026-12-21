@@ -119,3 +119,8 @@
 .relation-groups {
   margin-top: 4px;
 }
+
+.gender-row { display: flex; align-items: center; gap: 16px; margin: 0; }
+.gender-segment { flex: 1; margin: 0; }
+.example-chip { max-width: 100%; white-space: normal; }
+.inline-result-card { padding: 0; border: 0; }

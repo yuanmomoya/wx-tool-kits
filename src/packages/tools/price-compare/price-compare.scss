@@ -47,3 +47,10 @@
   font-weight: 700;
   text-align: center;
 }
+
+.item-card .field-list { gap: 6px; }
+.item-card .field-row { padding: 3px 10px; background: #fff; }
+.item-card .field-main { display: flex; gap: 8px; align-items: center; min-height: 40px; }
+.item-card .field-input { flex: 1; width: 0; text-align: right; }
+.item-card .picker-value { margin-left: auto; }
+.item-title { flex: 1; min-width: 0; word-break: break-all; }

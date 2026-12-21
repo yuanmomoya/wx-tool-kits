@@ -3,8 +3,8 @@ import { Input, Picker, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
-import { removePlayerAndRecords } from './poker-ledger.logic'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
+import { parseRecordAmount, removePlayerAndRecords } from './poker-ledger.logic'
 import {
   MAX_PLAYERS,
   buildRecordViews,
@@ -44,18 +44,25 @@ export default function PokerLedgerPage() {
   const refreshDerived = useCallback((nextDraft: Draft) => {
     setSummary(buildSummary(nextDraft.players, nextDraft.records))
     setRecordsView(buildRecordViews(nextDraft.players, nextDraft.records))
-    setSelectedState(buildSelectedPlayerState(
-      nextDraft.players,
-      nextDraft.selectedLoserId,
-      nextDraft.selectedWinnerId,
-    ))
+    setSelectedState(
+      buildSelectedPlayerState(nextDraft.players, nextDraft.selectedLoserId, nextDraft.selectedWinnerId),
+    )
   }, [])
 
-  const applyDraft = useCallback((nextDraft: Draft, shouldPersist = true) => {
-    setDraft(nextDraft)
-    refreshDerived(nextDraft)
-    if (shouldPersist) persistDraft(nextDraft)
-  }, [refreshDerived])
+  const applyDraft = useCallback(
+    (nextDraft: Draft, shouldPersist = true) => {
+      setDraft(nextDraft)
+      refreshDerived(nextDraft)
+      if (shouldPersist) {
+        try {
+          persistDraft(nextDraft)
+        } catch {
+          Taro.showToast({ title: '草稿未能保存，请检查本机存储空间', icon: 'none' })
+        }
+      }
+    },
+    [refreshDerived],
+  )
 
   const loadLocalData = useCallback(() => {
     const nextDraft = loadStoredDraft()
@@ -105,9 +112,9 @@ export default function PokerLedgerPage() {
     const player = draft.players.find((item) => item.id === id)
     if (!player) return
 
-    const relatedRecordCount = draft.records.filter((item) => (
-      item.loserId === id || item.winnerId === id
-    )).length
+    const relatedRecordCount = draft.records.filter(
+      (item) => item.loserId === id || item.winnerId === id,
+    ).length
 
     const { players, records } = removePlayerAndRecords(draft.players, draft.records, id)
 
@@ -129,9 +136,9 @@ export default function PokerLedgerPage() {
     const player = draft.players.find((item) => item.id === id)
     if (!player) return
 
-    const relatedRecordCount = draft.records.filter((item) => (
-      item.loserId === id || item.winnerId === id
-    )).length
+    const relatedRecordCount = draft.records.filter(
+      (item) => item.loserId === id || item.winnerId === id,
+    ).length
 
     if (relatedRecordCount) {
       Taro.showModal({
@@ -171,7 +178,7 @@ export default function PokerLedgerPage() {
   }
 
   const onAddRecord = () => {
-    const amount = Number(draft.amountInput)
+    const amount = parseRecordAmount(draft.amountInput)
     const { selectedLoserId: loserId, selectedWinnerId: winnerId } = draft
     const note = String(draft.noteInput || '').trim()
 
@@ -190,8 +197,8 @@ export default function PokerLedgerPage() {
       return
     }
 
-    if (!amount || amount <= 0) {
-      Taro.showToast({ title: '请输入正确金额', icon: 'none' })
+    if (amount === null) {
+      Taro.showToast({ title: '金额须大于零，最多两位小数', icon: 'none' })
       return
     }
 
@@ -203,7 +210,7 @@ export default function PokerLedgerPage() {
           id: createId('record'),
           loserId,
           winnerId,
-          amount: Number(amount.toFixed(2)),
+          amount,
           note,
           createdAt: Date.now(),
         },
@@ -228,12 +235,13 @@ export default function PokerLedgerPage() {
     sessions: ReturnType<typeof readSessions>
     sessionId: string
     createdAt: number
-  }) => buildSessionTitle({
-    sessions,
-    sessionId,
-    createdAt,
-    players: draft.players,
-  })
+  }) =>
+    buildSessionTitle({
+      sessions,
+      sessionId,
+      createdAt,
+      players: draft.players,
+    })
 
   const onSaveSession = () => {
     if (!draft.players.length || !draft.records.length) {
@@ -261,7 +269,12 @@ export default function PokerLedgerPage() {
       sessions.unshift(sessionPayload)
     }
 
-    writeSessions(sessions)
+    try {
+      writeSessions(sessions)
+    } catch {
+      Taro.showToast({ title: '保存失败，请检查本机存储空间', icon: 'none' })
+      return
+    }
     applyDraft({ ...draft, activeSessionId: sessionId, sessionTitle: '' })
     refreshSavedSessions()
 
@@ -293,8 +306,19 @@ export default function PokerLedgerPage() {
       records: cloneRecords(session.records),
     }
 
-    applyDraft(nextDraft)
-    Taro.showToast({ title: '已载入这局牌', icon: 'none' })
+    const load = () => {
+      applyDraft(nextDraft)
+      Taro.showToast({ title: '已载入这局牌', icon: 'none' })
+    }
+    if (!draft.players.length && !draft.playerNameInput) return load()
+    Taro.showModal({
+      title: '载入已保存的牌局？',
+      content: '当前草稿会被替换，未保存的修改将丢失。',
+      confirmText: '载入',
+      success: ({ confirm }) => {
+        if (confirm) load()
+      },
+    })
   }
 
   const onDeleteSession = (id: string) => {
@@ -308,7 +332,12 @@ export default function PokerLedgerPage() {
         if (!confirm) return
 
         const sessions = readSessions().filter((item) => item.id !== id)
-        writeSessions(sessions)
+        try {
+          writeSessions(sessions)
+        } catch {
+          Taro.showToast({ title: '未能删除，请重试', icon: 'none' })
+          return
+        }
         refreshSavedSessions()
 
         if (draft.activeSessionId === id) {
@@ -359,20 +388,6 @@ export default function PokerLedgerPage() {
     const selectedName = isLoser ? selectedState.selectedLoserName : selectedState.selectedWinnerName
     const selectedIndex = isLoser ? selectedState.selectedLoserIndex : selectedState.selectedWinnerIndex
 
-    if (draft.players.length < 2) {
-      return (
-        <View className='field-row compact selector-row is-disabled'>
-          <View className={`field-icon ${toneClass}`}>
-            <Text className={`field-icon-text ${textClass}`}>{label}</Text>
-          </View>
-          <View className='field-main'>
-            <Text className='field-label'>{fieldLabel}</Text>
-            <Text className='selector-value'>先添加至少 2 位玩家</Text>
-          </View>
-        </View>
-      )
-    }
-
     return (
       <Picker
         mode='selector'
@@ -398,14 +413,11 @@ export default function PokerLedgerPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('poker-ledger')}`}>
       <NavigationBar title='打牌记账' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='输赢记清，收局算清'
-            description='单人本地记账，不联网也能自动结算谁付谁。'
-          />
+          <ToolIntroCard tool='poker-ledger' />
 
           <View className='form-card form-card--first'>
             <Text className='card-title'>当前牌局</Text>
@@ -426,7 +438,9 @@ export default function PokerLedgerPage() {
                       placeholderClass='input-placeholder'
                       onInput={(e) => onInput('playerNameInput', e.detail.value)}
                     />
-                    <View className='mini-action' onClick={onAddPlayer}>添加</View>
+                    <View className='mini-action' onClick={onAddPlayer}>
+                      添加
+                    </View>
                   </View>
                 </View>
               </View>
@@ -446,7 +460,7 @@ export default function PokerLedgerPage() {
                   ))}
                 </View>
               ) : (
-                <Text className='empty-inline'>先加玩家，再开始记输赢。</Text>
+                <Text className='empty-inline'>至少添加 2 位玩家，随后可记录输赢。</Text>
               )}
             </View>
 
@@ -455,144 +469,164 @@ export default function PokerLedgerPage() {
             </Text>
           </View>
 
-          <View className='form-card'>
-            <Text className='card-title'>记一笔输赢</Text>
+          {draft.players.length >= 2 && (
+            <View className='form-card'>
+              <Text className='card-title'>记一笔输赢</Text>
 
-            <View className='field-list compact-fields'>
-              {renderSelectorRow('loser')}
-              {renderSelectorRow('winner')}
-            </View>
-
-            <View className={`selection-preview ${selectedState.selectedLoserName && selectedState.selectedWinnerName ? 'is-ready' : ''}`}>
-              <Text>{selectedState.selectedPreviewText}</Text>
-            </View>
-
-            <View className='field-list compact-fields amount-fields'>
-              <View className='field-row compact'>
-                <View className='field-icon tone-amount'>
-                  <Text className='field-icon-emoji'>¥</Text>
-                </View>
-                <View className='field-main'>
-                  <Text className='field-label'>金额</Text>
-                  <Input
-                    className='field-input'
-                    type='digit'
-                    value={draft.amountInput}
-                    placeholder='请输入金额'
-                    placeholderClass='input-placeholder'
-                    onInput={(e) => onInput('amountInput', e.detail.value)}
-                  />
-                </View>
-                <Text className='field-unit'>元</Text>
+              <View className='field-list compact-fields'>
+                {renderSelectorRow('loser')}
+                {renderSelectorRow('winner')}
               </View>
 
-              <View className='field-row compact'>
-                <View className='field-icon tone-note'>
-                  <Text className='field-icon-emoji'>📝</Text>
+              <View
+                className={`selection-preview ${selectedState.selectedLoserName && selectedState.selectedWinnerName ? 'is-ready' : ''}`}
+              >
+                <Text>{selectedState.selectedPreviewText}</Text>
+              </View>
+
+              <View className='field-list compact-fields amount-fields'>
+                <View className='field-row compact'>
+                  <View className='field-icon tone-amount'>
+                    <Text className='field-icon-emoji'>¥</Text>
+                  </View>
+                  <View className='field-main'>
+                    <Text className='field-label'>金额</Text>
+                    <Input
+                      className='field-input'
+                      type='digit'
+                      value={draft.amountInput}
+                      placeholder='请输入金额'
+                      placeholderClass='input-placeholder'
+                      onInput={(e) => onInput('amountInput', e.detail.value)}
+                    />
+                  </View>
+                  <Text className='field-unit'>元</Text>
                 </View>
-                <View className='field-main'>
-                  <Text className='field-label'>备注</Text>
-                  <Input
-                    className='field-input'
-                    type='text'
-                    value={draft.noteInput}
-                    placeholder='可选，例如自摸、包牌'
-                    placeholderClass='input-placeholder'
-                    onInput={(e) => onInput('noteInput', e.detail.value)}
-                  />
+
+                <View className='field-row compact'>
+                  <View className='field-icon tone-note'>
+                    <Text className='field-icon-emoji'>📝</Text>
+                  </View>
+                  <View className='field-main'>
+                    <Text className='field-label'>备注</Text>
+                    <Input
+                      className='field-input'
+                      type='text'
+                      value={draft.noteInput}
+                      placeholder='可选，例如自摸、包牌'
+                      placeholderClass='input-placeholder'
+                      onInput={(e) => onInput('noteInput', e.detail.value)}
+                    />
+                  </View>
                 </View>
               </View>
-            </View>
 
-            <View className='button-row'>
-              <View className='primary-btn' onClick={onAddRecord}>加入这一笔</View>
-            </View>
+              <View className='button-row'>
+                <View hoverClass='tool-pressed' className='primary-btn' onClick={onAddRecord}>
+                  加入这一笔
+                </View>
+              </View>
 
-            <View className='record-section'>
-              <Text className='section-label'>当前记录</Text>
-              {recordsView.length ? (
-                <View className='record-list'>
-                  {recordsView.map((item) => (
-                    <View key={item.id} className='record-item'>
-                      <View className='record-main'>
-                        <Text className='record-title'>{item.loserName} → {item.winnerName}</Text>
-                        {item.noteText ? <Text className='record-note'>{item.noteText}</Text> : null}
+              <View className='record-section'>
+                <Text className='section-label'>当前记录</Text>
+                {recordsView.length ? (
+                  <View className='record-list'>
+                    {recordsView.map((item) => (
+                      <View key={item.id} className='record-item'>
+                        <View className='record-main'>
+                          <Text className='record-title'>
+                            {item.loserName} → {item.winnerName}
+                          </Text>
+                          {item.noteText ? <Text className='record-note'>{item.noteText}</Text> : null}
+                        </View>
+                        <View className='record-side'>
+                          <Text className='record-amount'>{item.amountText} 元</Text>
+                          <Text className='record-delete' onClick={() => onDeleteRecord(item.id)}>
+                            删除
+                          </Text>
+                        </View>
                       </View>
-                      <View className='record-side'>
-                        <Text className='record-amount'>{item.amountText} 元</Text>
-                        <Text className='record-delete' onClick={() => onDeleteRecord(item.id)}>删除</Text>
+                    ))}
+                  </View>
+                ) : (
+                  <Text className='empty-inline'>还没有记录，记上一笔就会自动开始结算。</Text>
+                )}
+              </View>
+            </View>
+          )}
+
+          {recordsView.length > 0 && (
+            <View className='result-card'>
+              <View className='settlement-head'>
+                <View>
+                  <Text className='settlement-title'>自动结算</Text>
+                  <Text className='settlement-subtitle'>按净输赢合并，少转几笔也能算清。</Text>
+                </View>
+                <Text className='settlement-badge'>{summary.transferCount} 笔转账</Text>
+              </View>
+
+              <View className='settlement-stats'>
+                <View className='stat-pill'>
+                  <Text className='stat-label'>玩家</Text>
+                  <Text className='stat-value'>{draft.players.length}人</Text>
+                </View>
+                <View className='stat-pill'>
+                  <Text className='stat-label'>记录</Text>
+                  <Text className='stat-value'>{summary.totalRounds}笔</Text>
+                </View>
+                <View className='stat-pill'>
+                  <Text className='stat-label'>流水</Text>
+                  <Text className='stat-value'>{summary.totalAmount}元</Text>
+                </View>
+              </View>
+
+              <View className='detail-card'>
+                <Text className='detail-title'>每人净输赢</Text>
+                {summary.netPlayers.length ? (
+                  <View className='balance-list'>
+                    {summary.netPlayers.map((item) => (
+                      <View key={item.id} className={`balance-item ${item.toneClass}`}>
+                        <Text className='balance-name'>{item.name}</Text>
+                        <View className='balance-meta'>
+                          <Text className='balance-status'>{item.statusText}</Text>
+                          <Text className='balance-value'>{item.netText} 元</Text>
+                        </View>
                       </View>
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <Text className='empty-inline'>还没有记录，记上一笔就会自动开始结算。</Text>
-              )}
-            </View>
-          </View>
+                    ))}
+                  </View>
+                ) : (
+                  <Text className='empty-inline'>先添加玩家，结算结果会显示在这里。</Text>
+                )}
 
-          <View className='result-card'>
-            <View className='settlement-head'>
-              <View>
-                <Text className='settlement-title'>自动结算</Text>
-                <Text className='settlement-subtitle'>按净输赢合并，少转几笔也能算清。</Text>
-              </View>
-              <Text className='settlement-badge'>{summary.transferCount} 笔转账</Text>
-            </View>
-
-            <View className='settlement-stats'>
-              <View className='stat-pill'>
-                <Text className='stat-label'>玩家</Text>
-                <Text className='stat-value'>{draft.players.length}人</Text>
-              </View>
-              <View className='stat-pill'>
-                <Text className='stat-label'>记录</Text>
-                <Text className='stat-value'>{summary.totalRounds}笔</Text>
-              </View>
-              <View className='stat-pill'>
-                <Text className='stat-label'>流水</Text>
-                <Text className='stat-value'>{summary.totalAmount}元</Text>
-              </View>
-            </View>
-
-            <View className='detail-card'>
-              <Text className='detail-title'>每人净输赢</Text>
-              {summary.netPlayers.length ? (
-                <View className='balance-list'>
-                  {summary.netPlayers.map((item) => (
-                    <View key={item.id} className={`balance-item ${item.toneClass}`}>
-                      <Text className='balance-name'>{item.name}</Text>
-                      <View className='balance-meta'>
-                        <Text className='balance-status'>{item.statusText}</Text>
-                        <Text className='balance-value'>{item.netText} 元</Text>
+                <Text className='detail-title transfer-title'>建议结算</Text>
+                {summary.transfers.length ? (
+                  <View className='transfer-list'>
+                    {summary.transfers.map((item) => (
+                      <View key={item.id} className='transfer-item'>
+                        <Text className='transfer-text'>
+                          {item.fromName} 付给 {item.toName}
+                        </Text>
+                        <Text className='transfer-value'>{item.amountText} 元</Text>
                       </View>
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <Text className='empty-inline'>先添加玩家，结算结果会显示在这里。</Text>
-              )}
+                    ))}
+                  </View>
+                ) : (
+                  <Text className='empty-inline'>所有玩家已结清，无需转账。</Text>
+                )}
+              </View>
 
-              <Text className='detail-title transfer-title'>建议结算</Text>
-              {summary.transfers.length ? (
-                <View className='transfer-list'>
-                  {summary.transfers.map((item) => (
-                    <View key={item.id} className='transfer-item'>
-                      <Text className='transfer-text'>{item.fromName} 付给 {item.toName}</Text>
-                      <Text className='transfer-value'>{item.amountText} 元</Text>
-                    </View>
-                  ))}
+              <View className='settlement-actions'>
+                <View hoverClass='tool-pressed' className='primary-btn save-button' onClick={onSaveSession}>
+                  保存到本机
                 </View>
-              ) : (
-                <Text className='empty-inline'>记完输赢后，这里会自动算出谁付谁。</Text>
-              )}
+              </View>
             </View>
-
-            <View className='settlement-actions'>
-              <View className='primary-btn save-button' onClick={onSaveSession}>保存到本机</View>
-              <View className='new-session-link' onClick={onNewSession}>清空并新开一局</View>
+          )}
+          {draft.players.length > 0 && (
+            <View className='new-session-link' onClick={onNewSession}>
+              清空并新开一局
             </View>
-          </View>
+          )}
 
           <View className='form-card'>
             <Text className='card-title'>本机牌局</Text>
@@ -602,20 +636,26 @@ export default function PokerLedgerPage() {
                   <View key={item.id} className='saved-item'>
                     <View className='saved-main'>
                       <Text className='saved-title'>{item.title}</Text>
-                      <Text className='saved-meta'>{item.metaText} · {item.savedAtText}</Text>
+                      <Text className='saved-meta'>
+                        {item.metaText} · {item.savedAtText}
+                      </Text>
                       <Text className='saved-desc'>
                         当前流水 {item.totalAmountText} 元，建议结算 {item.summary.transferCount} 笔
                       </Text>
                     </View>
                     <View className='saved-actions'>
-                      <Text className='saved-action' onClick={() => onLoadSession(item.id)}>继续记</Text>
-                      <Text className='saved-action danger' onClick={() => onDeleteSession(item.id)}>删除</Text>
+                      <Text className='saved-action' onClick={() => onLoadSession(item.id)}>
+                        继续记
+                      </Text>
+                      <Text className='saved-action danger' onClick={() => onDeleteSession(item.id)}>
+                        删除
+                      </Text>
                     </View>
                   </View>
                 ))}
               </View>
             ) : (
-              <Text className='empty-inline'>还没有保存过牌局，点上面的“保存到本机”后会出现在这里。</Text>
+              <Text className='empty-inline'>还没有保存的牌局。记录输赢后可保存到本机。</Text>
             )}
           </View>
         </View>

@@ -3,7 +3,7 @@ import { Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { calculateCompound } from './compound.logic'
 
 import './compound.scss'
@@ -78,6 +78,10 @@ export default function CompoundPage() {
     const annualRate = Number(annualRateValue)
     const years = Number(yearsValue)
 
+    if (![principal, monthly].every(Number.isFinite)) {
+      Taro.showToast({ title: '请填写有效金额', icon: 'none' })
+      return
+    }
     if (principal === 0 && monthly === 0) {
       Taro.showToast({ title: '请至少填写本金或每月定投', icon: 'none' })
       return
@@ -131,14 +135,17 @@ export default function CompoundPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('compound')}`}>
       <NavigationBar title='复利 / 定投' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='估算复利和定投结果'
-            description='输入本金、每月投入、收益率和期限，查看期末总额与收益。'
-          />
+          <ToolIntroCard tool='compound' />
 
           <View className='card'>
             <Text className='card__title'>投资参数</Text>
@@ -241,31 +248,31 @@ export default function CompoundPage() {
               </View>
             </View>
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 开始计算
               </View>
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>预计总资产</Text>
-                <Text className='result-value'>{result.totalAssetsCompact}</Text>
+          {hasResult ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>预计总资产</Text>
+                  <Text className='result-value'>{result.totalAssetsCompact}</Text>
+                </View>
+                <Text className='result-badge'>{result.planLabel}</Text>
               </View>
-              <Text className='result-badge'>{hasResult ? result.planLabel : '待计算'}</Text>
-            </View>
-            <View className='summary-grid'>
-              <View className='summary-item'>
-                <Text className='summary-label'>累计投入</Text>
-                <Text className='summary-value'>{result.totalInvested}</Text>
+              <View className='summary-grid'>
+                <View className='summary-item'>
+                  <Text className='summary-label'>累计投入</Text>
+                  <Text className='summary-value'>{result.totalInvested}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>累计收益</Text>
+                  <Text className='summary-value'>{result.totalProfit}</Text>
+                </View>
               </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>累计收益</Text>
-                <Text className='summary-value'>{result.totalProfit}</Text>
-              </View>
-            </View>
-            {hasResult ? (
               <View className='detail-card'>
                 <View className='detail-row'>
                   <Text className='detail-label'>收益率</Text>
@@ -289,10 +296,8 @@ export default function CompoundPage() {
                   重新填写
                 </Text>
               </View>
-            ) : (
-              <Text className='result-empty'>填好本金、定投、收益率和年限后，这里会显示复利结果。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

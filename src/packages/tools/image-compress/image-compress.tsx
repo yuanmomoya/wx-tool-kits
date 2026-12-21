@@ -216,6 +216,8 @@ export default function ImageCompressPage() {
   return (
     <>
       <ToolkitPage
+        tool='image-compress'
+        showIntro={!image}
         title='图片压缩'
         footer={footer}
         error={busy ? '' : invalid || error}

@@ -18,6 +18,10 @@ export function rankPrices(items: PriceItem[], mode: keyof typeof FACTORS, toler
   return ranked.map((item) => ({
     ...item,
     isBest: Math.abs(item.unitPrice - best.unitPrice) <= tolerance,
-    advantagePercent: item.unitPrice === 0 ? 0 : (item.unitPrice - best.unitPrice) / item.unitPrice * 100,
+    advantagePercent: savingsPercent(best.unitPrice, item.unitPrice),
   }))
+}
+
+export function savingsPercent(best: number, reference: number) {
+  return reference > 0 ? ((reference - best) / reference) * 100 : 0
 }

@@ -61,6 +61,8 @@ export default function SalaryPage() {
 
   return (
     <ToolkitPage
+      tool='salary'
+      showIntro={!result}
       title='工资计算器'
       error={error}
       showTop={!!result}

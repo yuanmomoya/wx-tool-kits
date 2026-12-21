@@ -13,11 +13,12 @@
 }
 
 .page {
-  padding: 8px 16px 40px;
+  padding: 10px 16px 36px;
+  padding-bottom: calc(32px + env(safe-area-inset-bottom));
 }
 
 .card {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
   padding: 16px;
   border: 1px solid var(--card-border, #e5e8eb);
   border-radius: var(--radius-card, 12px);
@@ -28,7 +29,7 @@
   display: block;
   margin-bottom: 12px;
   color: var(--c-33, #1f2329);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -171,11 +172,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 44px;
+  height: 48px;
   border-radius: var(--radius-control, 8px);
   background: var(--page-accent, #1677ff);
   color: #fff;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -183,12 +184,12 @@
   opacity: 0.55;
 }
 
-.calc-btn:active {
+.calc-btn.tool-pressed {
   background: var(--page-accent-hover, #4096ff);
 }
 
 .result-card {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
   padding: 16px;
   border: 1px solid var(--card-border, #e5e8eb);
   border-radius: var(--radius-card, 12px);
@@ -255,7 +256,7 @@
 .summary-value {
   margin-top: 6px;
   color: var(--c-33, #1f2329);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
 }
 
@@ -331,4 +332,68 @@
 .picker-value.is-placeholder {
   color: var(--c-99, #86909c);
   font-weight: 400;
+}
+
+.field-row {
+  background: #f7f9fd;
+  border-color: #e8eef7;
+  padding: 9px 12px;
+}
+.field-label,
+.result-label,
+.result-value,
+.helper-note,
+.card__subtitle,
+.detail-tip,
+.detail-desc,
+.summary-label,
+.summary-value {
+  display: block;
+}
+.field-label {
+  color: #445e7c;
+  font-weight: 500;
+}
+.field-input {
+  height: 36px;
+  min-height: 36px;
+  line-height: 36px;
+}
+.chip {
+  min-height: 34px;
+}
+.segment-row {
+  background: #e9eef7;
+  border-radius: 14px;
+  padding: 4px;
+  gap: 4px;
+}
+.segment-item {
+  padding: 10px 3px;
+  border: 0;
+  background: transparent;
+}
+.segment-item.is-active {
+  background: white;
+  color: var(--page-accent);
+}
+.result-head {
+  align-items: center;
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--page-accent-weak);
+}
+.result-badge {
+  background: white;
+  white-space: normal;
+  max-width: 44%;
+  text-align: center;
+}
+.result-value,
+.summary-value,
+.detail-value {
+  word-break: break-all;
+}
+.result-value {
+  color: var(--page-accent);
 }

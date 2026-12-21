@@ -1,0 +1,57 @@
+.tool-intro-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 102px;
+  overflow: hidden;
+  border-radius: 19px;
+  margin-bottom: 14px;
+  background: var(--page-accent-weak, #e7f1ff);
+}
+.tool-scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+.tool-caption {
+  position: relative;
+  width: 63%;
+  padding: 15px 0 15px 16px;
+  box-sizing: border-box;
+}
+.tool-headline,
+.tool-description {
+  display: block;
+}
+.tool-headline {
+  color: #182f50;
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 26px;
+}
+.tool-description {
+  margin-top: 5px;
+  color: #3d5674;
+  font-size: 12px;
+  line-height: 18px;
+}
+.tool-emblem {
+  position: absolute;
+  right: 10%;
+  top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 0 rgba(49, 76, 136, 0.16);
+  transform: rotate(9deg);
+}
+.tool-symbol {
+  width: 47px;
+  height: 47px;
+}

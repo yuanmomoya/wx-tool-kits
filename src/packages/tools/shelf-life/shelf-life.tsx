@@ -3,7 +3,7 @@ import { Input, Picker, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { calculateExpiry, getShelfStatus } from './shelf-life.logic'
 
 import './shelf-life.scss'
@@ -30,7 +30,9 @@ function formatDate(date: Date) {
 }
 
 function parseDate(dateString: string) {
-  const [year, month, day] = String(dateString || '').split('-').map(Number)
+  const [year, month, day] = String(dateString || '')
+    .split('-')
+    .map(Number)
   return new Date(year, month - 1, day)
 }
 
@@ -120,7 +122,7 @@ export default function ShelfLifePage() {
       Taro.showToast({ title: '保质期请填写正整数', icon: 'none' })
       return
     }
-    if (value > 9999) {
+    if (value > 9999 || (unitKey === 'year' && Number(manufactureDate.slice(0, 4)) + value > 9999)) {
       Taro.showToast({ title: '保质期数值看起来有点大', icon: 'none' })
       return
     }
@@ -163,14 +165,17 @@ export default function ShelfLifePage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('shelf-life')}`}>
       <NavigationBar title='保质期计算' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='计算到期日和剩余天数'
-            description='输入生产日期和保质期，快速判断商品是否临期或过期。'
-          />
+          <ToolIntroCard tool='shelf-life' />
 
           <View className='card'>
             <Text className='card__title'>保质期信息</Text>
@@ -226,21 +231,21 @@ export default function ShelfLifePage() {
             </View>
             <Text className='helper-note'>参考日按今天 {todayDate} 计算。</Text>
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 计算到期日
               </View>
             </View>
           </View>
 
-          <View className={`result-card status-${result.statusTheme}`}>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>到期参考日</Text>
-                <Text className='result-value result-value-sm'>{result.expiryDate}</Text>
+          {hasResult ? (
+            <View id='tool-result' className={`result-card status-${result.statusTheme}`}>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>到期参考日</Text>
+                  <Text className='result-value result-value-sm'>{result.expiryDate}</Text>
+                </View>
+                <Text className='result-badge'>{result.badge}</Text>
               </View>
-              <Text className='result-badge'>{result.badge}</Text>
-            </View>
-            {hasResult ? (
               <View className='detail-card'>
                 <Text className='detail-desc'>{result.statusText}</Text>
                 <Text className='detail-tip'>{result.distanceText}</Text>
@@ -260,10 +265,8 @@ export default function ShelfLifePage() {
                   重新填写
                 </Text>
               </View>
-            ) : (
-              <Text className='result-empty'>填好生产日期和保质期后，这里会显示到期参考日和当前状态。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

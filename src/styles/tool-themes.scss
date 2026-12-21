@@ -1,0 +1,41 @@
+// 使用相同的主题变量绘制表单、操作按钮和结果区。
+@mixin tool-palette($main, $pressed, $tint) {
+  --page-accent: #{$main};
+  --page-accent-hover: #{$pressed};
+  --page-accent-weak: #{$tint};
+  --p-main: #{$main};
+  --p-hover: #{$pressed};
+  --p-weak: #{$tint};
+}
+
+.theme-coast {
+  @include tool-palette(#1761d6, #124eb8, #e9f2ff);
+}
+.theme-lake {
+  @include tool-palette(#087870, #075e5a, #def6ef);
+}
+.theme-city {
+  @include tool-palette(#3857bf, #243e9d, #edf0ff);
+}
+.theme-sunset {
+  @include tool-palette(#b64b25, #963916, #fff0e5);
+}
+.theme-violet {
+  @include tool-palette(#6750b8, #4f3994, #f0ecff);
+}
+
+.theme-coast,
+.theme-lake,
+.theme-city,
+.theme-sunset,
+.theme-violet {
+  --c-33: #172a47;
+  --c-66: #405574;
+  --c-99: #60728b;
+  --s-1-weak: #f4f7fc;
+  --card-border: #e8eef7;
+  --input-border: #dce5f1;
+  --radius-card: 18px;
+  --radius-control: 12px;
+  --radius-8: 11px;
+}

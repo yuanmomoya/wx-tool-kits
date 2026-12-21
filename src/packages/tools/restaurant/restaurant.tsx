@@ -3,8 +3,9 @@ import { Input, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 
+import { calculateOpeningCost, calculateRestaurantBreakEven, analyzeRestaurant } from './restaurant.logic'
 import './restaurant.scss'
 
 const modules = [
@@ -20,37 +21,6 @@ type ResultState = {
   notice: string
   rows: { label: string; value: string }[]
   tip: string
-}
-
-function getEmptyResult(module: string): ResultState {
-  if (module === 'breakEven') {
-    return {
-      primaryLabel: '保本营业额',
-      primaryValue: '--',
-      badge: '待计算',
-      notice: '',
-      rows: [],
-      tip: '填好数据后，这里会显示保本营业额、亏损线和综合毛利率。',
-    }
-  }
-  if (module === 'analysis') {
-    return {
-      primaryLabel: '月净利润',
-      primaryValue: '--',
-      badge: '待计算',
-      notice: '',
-      rows: [],
-      tip: '填好数据后，这里会显示经营健康度。',
-    }
-  }
-  return {
-    primaryLabel: '预计投入',
-    primaryValue: '--',
-    badge: '待计算',
-    notice: '',
-    rows: [],
-    tip: '填好数据后，这里会显示关键指标。',
-  }
 }
 
 function formatMoney(value: number) {
@@ -92,8 +62,7 @@ export default function RestaurantPage() {
   const [platformCost, setPlatformCost] = useState('')
   const [utilityCost, setUtilityCost] = useState('')
   const [otherCost, setOtherCost] = useState('')
-  const [hasResult, setHasResult] = useState(false)
-  const [result, setResult] = useState(getEmptyResult('cost'))
+  const [result, setResult] = useState<ResultState | null>(null)
 
   useShareAppMessage(() => ({
     title: '想开餐饮店？先算算启动成本和保本营业额',
@@ -129,6 +98,13 @@ export default function RestaurantPage() {
   }
 
   const calculateCost = () => {
+    if (
+      getNumber(monthlyRent) > 0 &&
+      (!Number.isInteger(Number(rentPayMonths)) || Number(rentPayMonths) <= 0)
+    ) {
+      Taro.showToast({ title: '请填写正整数付款月数', icon: 'none' })
+      return
+    }
     const rentStartupCost = getNumber(monthlyRent) * getNumber(rentPayMonths) + getNumber(rentDeposit)
     const items: [string, number][] = [
       ['房租启动', rentStartupCost],
@@ -138,7 +114,10 @@ export default function RestaurantPage() {
       ['设备费用', getNumber(equipmentCost)],
       ['首批物料', getNumber(openingStock)],
     ]
-    const total = items.reduce((sum, item) => sum + item[1], 0)
+    const { baseCost: total, safeBudget } = calculateOpeningCost(
+      items.map(([, value]) => value),
+      0.1,
+    )
     if (!total) {
       Taro.showToast({ title: '请填写至少一项建店成本', icon: 'none' })
       return
@@ -146,7 +125,6 @@ export default function RestaurantPage() {
     const rentRate = total ? formatPercent((rentStartupCost / total) * 100) : '--'
     const entryCost = getNumber(transferFee) + getNumber(franchiseFee)
     const buildCost = getNumber(decorationAdCost) + getNumber(equipmentCost)
-    setHasResult(true)
     setResult({
       primaryLabel: '建店总成本',
       primaryValue: formatWan(total),
@@ -157,32 +135,34 @@ export default function RestaurantPage() {
         { label: '转让/加盟小计', value: formatWan(entryCost) },
         { label: '装修设备小计', value: formatWan(buildCost) },
         { label: '首批物料', value: formatWan(getNumber(openingStock)) },
-        { label: '建议安全预算', value: formatWan(total * 1.1) },
+        { label: '含 10% 预留的预算', value: formatWan(safeBudget) },
       ],
       tip: '建店成本已按“月租 × 几个月一付 + 押金 + 各项杂费”估算，建议额外预留 10%-15% 应对施工延期和试营业波动。',
     })
   }
 
   const calculateBreakEven = () => {
-    const offlineGrossMargin = getNumber(offlineGrossMarginRate) / 100
-    const deliveryGrossMargin = getNumber(deliveryGrossMarginRate) / 100
+    const offlineGrossMargin = getNumber(offlineGrossMarginRate)
+    const deliveryGrossMargin = getNumber(deliveryGrossMarginRate)
     const offlineRate = getNumber(offlineSalesRate)
     const deliveryRate = getNumber(deliverySalesRate)
-    const salesRateTotal = offlineRate + deliveryRate
     const fixedCost =
       getNumber(fixedRent) + getNumber(fixedLabor) + getNumber(fixedUtilities) + getNumber(fixedOther)
-    const blendedGrossMargin = offlineGrossMargin * (offlineRate / 100) + deliveryGrossMargin * (deliveryRate / 100)
-
-    if (!fixedCost || blendedGrossMargin <= 0) {
-      Taro.showToast({ title: '请填写毛利率、销售占比和固定成本', icon: 'none' })
+    if (
+      !fixedCost ||
+      (offlineRate > 0 && !offlineGrossMarginRate) ||
+      (deliveryRate > 0 && !deliveryGrossMarginRate)
+    ) {
+      Taro.showToast({ title: '请填写销售渠道的毛利率和固定成本', icon: 'none' })
       return
     }
-    if (Math.abs(salesRateTotal - 100) > 0.001) {
-      Taro.showToast({ title: '线下和外卖销售占比合计需为 100%', icon: 'none' })
-      return
-    }
-
-    const breakEvenRevenue = fixedCost / blendedGrossMargin
+    const { mixedMargin: blendedGrossMargin, breakEvenRevenue } = calculateRestaurantBreakEven({
+      offlineShare: offlineRate,
+      deliveryShare: deliveryRate,
+      offlineMargin: offlineGrossMargin,
+      deliveryMargin: deliveryGrossMargin,
+      fixedCost,
+    })
     const safetyRevenue = breakEvenRevenue * 1.1
     const extraProfitPerWan = 10000 * blendedGrossMargin
     const offlineRevenue = (breakEvenRevenue * offlineRate) / 100
@@ -194,7 +174,6 @@ export default function RestaurantPage() {
         ? `综合毛利率只有 ${marginText}，保本营业额会被放大；如果你想表达 50%，这里要填 50。`
         : ''
 
-    setHasResult(true)
     setResult({
       primaryLabel: '保本营业额',
       primaryValue: formatMoney(breakEvenRevenue),
@@ -225,8 +204,11 @@ export default function RestaurantPage() {
     const platform = getNumber(platformCost)
     const utilities = getNumber(utilityCost)
     const other = getNumber(otherCost)
-    const totalCost = food + labor + rent + platform + utilities + other
-    const profit = revenue - totalCost
+    const { netProfit: profit } = analyzeRestaurant(
+      revenue,
+      food + platform,
+      labor + rent + utilities + other,
+    )
 
     if (!revenue) {
       Taro.showToast({ title: '请填写月营业额', icon: 'none' })
@@ -238,7 +220,6 @@ export default function RestaurantPage() {
     const laborRate = (labor / revenue) * 100
     const rentRate = (rent / revenue) * 100
 
-    setHasResult(true)
     setResult({
       primaryLabel: '月净利润',
       primaryValue: formatMoney(profit),
@@ -255,15 +236,42 @@ export default function RestaurantPage() {
   }
 
   const onCalculate = () => {
-    if (activeModule === 'cost') {
-      calculateCost()
+    const values =
+      activeModule === 'cost'
+        ? [
+            monthlyRent,
+            rentPayMonths,
+            rentDeposit,
+            transferFee,
+            franchiseFee,
+            decorationAdCost,
+            equipmentCost,
+            openingStock,
+          ]
+        : activeModule === 'breakEven'
+          ? [
+              offlineGrossMarginRate,
+              deliveryGrossMarginRate,
+              offlineSalesRate,
+              deliverySalesRate,
+              fixedRent,
+              fixedLabor,
+              fixedUtilities,
+              fixedOther,
+            ]
+          : [monthlyRevenue, foodCost, laborCost, rentCost, platformCost, utilityCost, otherCost]
+    if (values.some((value) => value && !/^(?:\d+\.?\d*|\.\d+)$/.test(value))) {
+      Taro.showToast({ title: '请填写有效的非负数', icon: 'none' })
       return
     }
-    if (activeModule === 'breakEven') {
-      calculateBreakEven()
-      return
+    try {
+      if (activeModule === 'cost') calculateCost()
+      else if (activeModule === 'breakEven') calculateBreakEven()
+      else calculateAnalysis()
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      Taro.showToast({ title: error.message, icon: 'none' })
     }
-    calculateAnalysis()
   }
 
   const renderField = (
@@ -272,7 +280,7 @@ export default function RestaurantPage() {
     onChange: (v: string) => void,
     unit: string,
     placeholder: string,
-    type: 'digit' | 'number' = 'digit'
+    type: 'digit' | 'number' = 'digit',
   ) => (
     <View className='field-row'>
       <View className='field-main'>
@@ -283,7 +291,11 @@ export default function RestaurantPage() {
           value={value}
           placeholder={placeholder}
           placeholderClass='input-placeholder'
-          onInput={(e) => onChange(e.detail.value)}
+          maxlength={12}
+          onInput={(e) => {
+            setResult(null)
+            onChange(e.detail.value)
+          }}
         />
       </View>
       <Text className='field-unit'>{unit}</Text>
@@ -291,14 +303,17 @@ export default function RestaurantPage() {
   )
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('restaurant')}`}>
       <NavigationBar title='餐饮投资计算' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={result ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='先算清开店成本和保本线'
-            description='可估算启动成本、保本营业额和经营收益，结果仅供测算参考。'
-          />
+          <ToolIntroCard tool='restaurant' />
 
           <View className='card'>
             <View className='module-tabs'>
@@ -308,8 +323,7 @@ export default function RestaurantPage() {
                   className={`module-tab ${activeModule === item.value ? 'is-active' : ''}`}
                   onClick={() => {
                     setActiveModule(item.value)
-                    setHasResult(false)
-                    setResult(getEmptyResult(item.value))
+                    setResult(null)
                   }}
                 >
                   {item.label}
@@ -321,11 +335,24 @@ export default function RestaurantPage() {
               {activeModule === 'cost' ? (
                 <>
                   {renderField('每月房租', monthlyRent, setMonthlyRent, '万元', '请输入每月房租')}
-                  {renderField('几个月一付', rentPayMonths, setRentPayMonths, '个月', '请输入付款月数', 'number')}
+                  {renderField(
+                    '几个月一付',
+                    rentPayMonths,
+                    setRentPayMonths,
+                    '个月',
+                    '请输入付款月数',
+                    'number',
+                  )}
                   {renderField('押金', rentDeposit, setRentDeposit, '万元', '请输入押金')}
                   {renderField('转让费/中介费', transferFee, setTransferFee, '万元', '没有可不填')}
                   {renderField('加盟费/学习费', franchiseFee, setFranchiseFee, '万元', '没有可不填')}
-                  {renderField('装修费/广告费', decorationAdCost, setDecorationAdCost, '万元', '请输入装修和广告费用')}
+                  {renderField(
+                    '装修费/广告费',
+                    decorationAdCost,
+                    setDecorationAdCost,
+                    '万元',
+                    '请输入装修和广告费用',
+                  )}
                   {renderField('设备费', equipmentCost, setEquipmentCost, '万元', '请输入设备费用')}
                   {renderField('首批物料', openingStock, setOpeningStock, '万元', '请输入首批物料费用')}
                 </>
@@ -333,8 +360,20 @@ export default function RestaurantPage() {
 
               {activeModule === 'breakEven' ? (
                 <>
-                  {renderField('线下毛利率', offlineGrossMarginRate, setOfflineGrossMarginRate, '%', '请输入线下毛利率')}
-                  {renderField('外卖毛利率', deliveryGrossMarginRate, setDeliveryGrossMarginRate, '%', '请输入外卖毛利率')}
+                  {renderField(
+                    '线下毛利率',
+                    offlineGrossMarginRate,
+                    setOfflineGrossMarginRate,
+                    '%',
+                    '请输入线下毛利率',
+                  )}
+                  {renderField(
+                    '外卖毛利率',
+                    deliveryGrossMarginRate,
+                    setDeliveryGrossMarginRate,
+                    '%',
+                    '请输入外卖毛利率',
+                  )}
                   {renderField(
                     '线下销售占比',
                     offlineSalesRate,
@@ -343,7 +382,7 @@ export default function RestaurantPage() {
                       setDeliverySalesRate(getComplementRate(v))
                     },
                     '%',
-                    '请输入线下销售占比'
+                    '请输入线下销售占比',
                   )}
                   {renderField(
                     '外卖销售占比',
@@ -353,7 +392,7 @@ export default function RestaurantPage() {
                       setOfflineSalesRate(getComplementRate(v))
                     },
                     '%',
-                    '请输入外卖销售占比'
+                    '请输入外卖销售占比',
                   )}
                   {renderField('月租金', fixedRent, setFixedRent, '元', '请输入月租金')}
                   {renderField('月人工', fixedLabor, setFixedLabor, '元', '请输入月人工成本')}
@@ -376,31 +415,31 @@ export default function RestaurantPage() {
             </View>
 
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 开始计算
               </View>
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>{result.primaryLabel}</Text>
-                <Text className='result-value result-value-sm'>{result.primaryValue}</Text>
+          {result ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>{result.primaryLabel}</Text>
+                  <Text className='result-value result-value-sm'>{result.primaryValue}</Text>
+                </View>
+                <Text className='result-badge'>{result.badge}</Text>
               </View>
-              <Text className='result-badge'>{result.badge}</Text>
+              {result.notice ? <Text className='result-notice'>{result.notice}</Text> : null}
+              {result.rows.map((row) => (
+                <View key={row.label} className='detail-row'>
+                  <Text className='detail-label'>{row.label}</Text>
+                  <Text className='detail-value'>{row.value}</Text>
+                </View>
+              ))}
+              <Text className='result-tip'>{result.tip}</Text>
             </View>
-            {hasResult && result.notice ? <Text className='result-notice'>{result.notice}</Text> : null}
-            {hasResult
-              ? result.rows.map((row) => (
-                  <View key={row.label} className='detail-row'>
-                    <Text className='detail-label'>{row.label}</Text>
-                    <Text className='detail-value'>{row.value}</Text>
-                  </View>
-                ))
-              : null}
-            <Text className='result-tip'>{result.tip}</Text>
-          </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

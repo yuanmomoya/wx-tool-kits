@@ -3,7 +3,7 @@ import { Picker, ScrollView, Text, View } from '@tarojs/components'
 import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import { calculateRetirementAge } from './retirement-age.logic'
 
 import './retirement-age.scss'
@@ -46,7 +46,9 @@ function formatDate(date: Date) {
 }
 
 function parseDate(dateString: string) {
-  const [year, month, day] = String(dateString || '').split('-').map(Number)
+  const [year, month, day] = String(dateString || '')
+    .split('-')
+    .map(Number)
   return new Date(year, month - 1, day)
 }
 
@@ -64,10 +66,7 @@ function getMonthIndex(date: Date) {
   return date.getFullYear() * 12 + date.getMonth()
 }
 
-function getPolicyDelayMonths(
-  oldRetireDate: Date,
-  workerType: (typeof workerTypes)[number]
-) {
+function getPolicyDelayMonths(oldRetireDate: Date, workerType: (typeof workerTypes)[number]) {
   const oldMonthIndex = getMonthIndex(oldRetireDate)
   const startMonthIndex = POLICY_START_YEAR * 12 + POLICY_START_MONTH_INDEX
   if (oldMonthIndex < startMonthIndex) return 0
@@ -159,14 +158,17 @@ export default function RetirementAgePage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('retirement-age')}`}>
       <NavigationBar title='退休年龄' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasResult ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='估算自己的退休时间'
-            description='按出生日期、性别和人员类型，估算退休年龄与退休年月。'
-          />
+          <ToolIntroCard tool='retirement-age' />
 
           <View className='card'>
             <Text className='card__title'>基本信息</Text>
@@ -208,31 +210,31 @@ export default function RetirementAgePage() {
               ))}
             </View>
             <View className='button-row'>
-              <View className='calc-btn' onClick={onCalculate}>
+              <View hoverClass='tool-pressed' className='calc-btn' onClick={onCalculate}>
                 开始计算
               </View>
             </View>
           </View>
 
-          <View className='result-card'>
-            <View className='result-head'>
-              <View>
-                <Text className='result-label'>预计退休年月</Text>
-                <Text className='result-value result-value-sm'>{result.retireDate}</Text>
+          {hasResult ? (
+            <View id='tool-result' className='result-card'>
+              <View className='result-head'>
+                <View>
+                  <Text className='result-label'>预计退休年月</Text>
+                  <Text className='result-value result-value-sm'>{result.retireDate}</Text>
+                </View>
+                <Text className='result-badge'>{result.retireAgeText}</Text>
               </View>
-              <Text className='result-badge'>{hasResult ? result.retireAgeText : '待计算'}</Text>
-            </View>
-            <View className='summary-grid'>
-              <View className='summary-item'>
-                <Text className='summary-label'>延迟月数</Text>
-                <Text className='summary-value'>{result.delayText}</Text>
+              <View className='summary-grid'>
+                <View className='summary-item'>
+                  <Text className='summary-label'>延迟月数</Text>
+                  <Text className='summary-value'>{result.delayText}</Text>
+                </View>
+                <View className='summary-item'>
+                  <Text className='summary-label'>原退休年月</Text>
+                  <Text className='summary-value'>{result.oldRetireDate}</Text>
+                </View>
               </View>
-              <View className='summary-item'>
-                <Text className='summary-label'>原退休年月</Text>
-                <Text className='summary-value'>{result.oldRetireDate}</Text>
-              </View>
-            </View>
-            {hasResult ? (
               <View className='detail-card'>
                 <View className='detail-row'>
                   <Text className='detail-label'>人员类型</Text>
@@ -257,10 +259,8 @@ export default function RetirementAgePage() {
                   重新填写
                 </Text>
               </View>
-            ) : (
-              <Text className='result-empty'>选择出生日期和人员类型后，这里会显示退休年月估算。</Text>
-            )}
-          </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
     </View>

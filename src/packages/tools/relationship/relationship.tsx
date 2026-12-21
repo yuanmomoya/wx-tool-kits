@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 import relationship from 'relationship.js'
 
 import NavigationBar from '@/components/NavigationBar'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 
 import './relationship.scss'
 
@@ -489,7 +489,6 @@ export default function RelationshipPage() {
   const [selfGender, setSelfGender] = useState<SelfGender>('female')
   const [relationInput, setRelationInput] = useState('')
   const [relationSteps, setRelationSteps] = useState<string[]>([])
-  const [relationPath, setRelationPath] = useState('')
   const [canAppendMore, setCanAppendMore] = useState(true)
   const [result, setResult] = useState<RelationResult>(getEmptyResult())
 
@@ -497,10 +496,7 @@ export default function RelationshipPage() {
     () => getCurrentPersonGender(selfGender, relationSteps),
     [relationSteps, selfGender],
   )
-  const relationGroups = useMemo(
-    () => getRelationGroups(currentPersonGender),
-    [currentPersonGender],
-  )
+  const relationGroups = useMemo(() => getRelationGroups(currentPersonGender), [currentPersonGender])
   const exampleQueries = useMemo(() => getExampleQueries(selfGender), [selfGender])
 
   useShareAppMessage(() => ({
@@ -516,12 +512,11 @@ export default function RelationshipPage() {
     const draft = getDraftMeta(value)
     setRelationInput(draft.normalized)
     setRelationSteps(draft.relationSteps)
-    setRelationPath(draft.relationPath)
     setCanAppendMore(draft.canAppendMore)
     if (nextResult) setResult(nextResult)
   }
 
-  const onCalculate = (silent = false, input = relationInput) => {
+  const onCalculate = (silent = false, input = relationInput, gender = selfGender) => {
     const parsed = parseRelation(input)
 
     if ('error' in parsed) {
@@ -532,7 +527,7 @@ export default function RelationshipPage() {
     }
 
     const resolved = relationTitleMap[parsed.relationPath]
-    const fallbackTitles = resolved ? [] : resolveFallbackTitles(parsed.relationSteps, selfGender)
+    const fallbackTitles = resolved ? [] : resolveFallbackTitles(parsed.relationSteps, gender)
     const hasMultipleTitles = fallbackTitles.length > 1
 
     if (!resolved && !fallbackTitles.length) {
@@ -549,14 +544,16 @@ export default function RelationshipPage() {
       hasResult: true,
       title: resolved?.title || fallbackTitles.join(' / '),
       relationPath: parsed.relationPath,
-      badge: (resolved?.note || hasMultipleTitles) ? '常见叫法' : '推荐称呼',
+      badge: resolved?.note || hasMultipleTitles ? '常见叫法' : '推荐称呼',
       note: resolved?.note || (hasMultipleTitles ? '具体称呼可能会受长幼、地域习惯影响。' : ''),
     })
   }
 
   const onGenderSelect = (gender: SelfGender) => {
+    if (gender === selfGender) return
     setSelfGender(gender)
     setResult(getEmptyResult())
+    if (relationInput) onCalculate(true, relationInput, gender)
   }
 
   const onAppendToken = (token: string) => {
@@ -605,18 +602,13 @@ export default function RelationshipPage() {
   }
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('relationship')}`}>
       <NavigationBar title='亲戚关系计算器' background='var(--s-1-weak, #f5f7fa)' />
       <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
         <View className='page'>
-          <ToolIntroCard
-            title='一键算出该怎么称呼'
-            description='输入“爸爸的姐姐的儿子”这类关系链，快速得到常见叫法。'
-          />
+          <ToolIntroCard tool='relationship' />
 
           <View className='card'>
-            <Text className='card__title'>关系输入</Text>
-
             <View className='gender-row'>
               <Text className='field-label'>我是</Text>
               <View className='segment-row gender-segment'>
@@ -635,60 +627,51 @@ export default function RelationshipPage() {
               </View>
             </View>
 
-            <View className='builder-card'>
-              <Text className='field-label'>关系路径</Text>
+            {relationSteps.length > 0 && (
+              <View className='builder-card'>
+                <Text className='field-label'>关系路径</Text>
 
-              {relationSteps.length ? (
-                <View className='path-card'>
-                  {relationSteps.map((item, index) => (
-                    <View key={`${item}-${index}`} className='path-segment'>
-                      {index > 0 ? <Text className='path-arrow'>›</Text> : null}
-                      <Text className='path-chip'>{item}</Text>
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-
-              {relationSteps.length && !canAppendMore ? (
-                <Text className='path-limit'>{APPEND_STOP_TEXT}</Text>
-              ) : null}
-
-              <View className='result-card inline-result-card'>
-                <View className='result-head'>
-                  <View>
-                    <Text className='result-label'>计算结果</Text>
-                    <Text className='result-value'>{result.title}</Text>
+                {relationSteps.length ? (
+                  <View className='path-card'>
+                    {relationSteps.map((item, index) => (
+                      <View key={`${item}-${index}`} className='path-segment'>
+                        {index > 0 ? <Text className='path-arrow'>›</Text> : null}
+                        <Text className='path-chip'>{item}</Text>
+                      </View>
+                    ))}
                   </View>
-                  <Text className='result-badge'>{result.badge}</Text>
-                </View>
-                {!result.hasResult ? (
-                  <Text className='result-empty'>选好关系后，结果会显示在这里。</Text>
                 ) : null}
-                {result.note ? <Text className='result-note'>{result.note}</Text> : null}
-              </View>
 
-              <View className='builder-actions'>
-                <View className='builder-action' onClick={onClear}>
-                  清空
+                {relationSteps.length && !canAppendMore ? (
+                  <Text className='path-limit'>{APPEND_STOP_TEXT}</Text>
+                ) : null}
+
+                {result.hasResult ? (
+                  <View className='result-card inline-result-card'>
+                    <View className='result-head'>
+                      <View>
+                        <Text className='result-label'>计算结果</Text>
+                        <Text className='result-value'>{result.title}</Text>
+                      </View>
+                      <Text className='result-badge'>{result.badge}</Text>
+                    </View>
+
+                    {result.note ? <Text className='result-note'>{result.note}</Text> : null}
+                  </View>
+                ) : (
+                  <Text className='helper-note'>暂时无法确定称呼，请尝试其他关系路径。</Text>
+                )}
+
+                <View className='builder-actions'>
+                  <View className='builder-action' onClick={onClear}>
+                    清空
+                  </View>
+                  <View className='builder-action builder-action-delete' onClick={onDeleteStep}>
+                    删除一步
+                  </View>
                 </View>
-                <View className='builder-action builder-action-delete' onClick={onDeleteStep}>
-                  删除一步
-                </View>
               </View>
-            </View>
-
-            <Text className='helper-note'>
-              直接用下面的常见关系词来拼，最多支持 {MAX_RELATION_STEPS} 层。配偶和配偶父母会按当前路径最后一人的性别自动切换。
-            </Text>
-
-            <View className='chip-row example-row'>
-              {exampleQueries.map((item) => (
-                <Text key={item} className='chip example-chip' onClick={() => onExampleTap(item)}>
-                  {item}
-                </Text>
-              ))}
-            </View>
-
+            )}
             <View className='relation-groups'>
               {relationGroups.map((group) => (
                 <View key={group.title} className='group-card'>
@@ -701,6 +684,14 @@ export default function RelationshipPage() {
                     ))}
                   </View>
                 </View>
+              ))}
+            </View>
+            <Text className='helper-note'>最多可选 {MAX_RELATION_STEPS} 层。点选示例可直接查看称呼。</Text>
+            <View className='chip-row example-row'>
+              {exampleQueries.map((item) => (
+                <Text key={item} className='chip example-chip' onClick={() => onExampleTap(item)}>
+                  {item}
+                </Text>
               ))}
             </View>
           </View>

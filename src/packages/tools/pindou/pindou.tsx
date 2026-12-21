@@ -4,7 +4,7 @@ import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
-import ToolIntroCard from '@/packages/tools/components/ToolIntroCard'
+import ToolIntroCard, { themeClass } from '@/components/ToolIntroCard'
 import {
   CanvasNode,
   exportCanvasToTempFile,
@@ -76,7 +76,7 @@ interface Viewport {
 }
 
 const getContrastColor = (color: { r: number; g: number; b: number }) => {
-  const luminance = (color.r * 0.299) + (color.g * 0.587) + (color.b * 0.114)
+  const luminance = color.r * 0.299 + color.g * 0.587 + color.b * 0.114
   return luminance > 165 ? '#20302b' : '#ffffff'
 }
 
@@ -117,6 +117,9 @@ export default function PindouPage() {
   const [isLoadingImage, setIsLoadingImage] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [hasPattern, setHasPattern] = useState(false)
+  const [appliedSettings, setAppliedSettings] = useState('')
+  const settings = JSON.stringify([selectedGridWidth, colorLimit, removeWhite])
+  const settingsChanged = hasPattern && appliedSettings !== settings
   const [patternDimensions, setPatternDimensions] = useState('--')
   const [totalBeads, setTotalBeads] = useState(0)
   const [colorStats, setColorStats] = useState<ColorStatView[]>([])
@@ -141,21 +144,27 @@ export default function PindouPage() {
   const [outputSize, setOutputSize] = useState('--')
   const [isSaving, setIsSaving] = useState(false)
 
-  const fullPalette = useMemo<DisplayPaletteColor[]>(() => (
-    MARD_PALETTE.map((color) => ({
-      ...color,
-      textColor: getContrastColor(color),
-    }))
-  ), [])
+  const fullPalette = useMemo<DisplayPaletteColor[]>(
+    () =>
+      MARD_PALETTE.map((color) => ({
+        ...color,
+        textColor: getContrastColor(color),
+      })),
+    [],
+  )
 
-  const isPatternLocked = useCallback(() => (
-    isLoadingImage || isGenerating || isExporting || isSaving
-  ), [isLoadingImage, isGenerating, isExporting, isSaving])
+  const isPatternLocked = useCallback(
+    () => isLoadingImage || isGenerating || isExporting || isSaving,
+    [isLoadingImage, isGenerating, isExporting, isSaving],
+  )
 
-  useEffect(() => () => {
-    if (drawTimerRef.current) clearTimeout(drawTimerRef.current)
-    canvasCacheRef.current = {}
-  }, [])
+  useEffect(
+    () => () => {
+      if (drawTimerRef.current) clearTimeout(drawTimerRef.current)
+      canvasCacheRef.current = {}
+    },
+    [],
+  )
 
   const getCanvas = useCallback(async (selector: string) => {
     if (canvasCacheRef.current[selector]) {
@@ -166,59 +175,61 @@ export default function PindouPage() {
     return value
   }, [])
 
-  const drawPatternGrid = useCallback((
-    ctx: CanvasRenderingContext2D,
-    options: {
-      originX: number
-      originY: number
-      cellSize: number
-      showCodes: boolean
-      beadStyle: boolean
+  const drawPatternGrid = useCallback(
+    (
+      ctx: CanvasRenderingContext2D,
+      options: {
+        originX: number
+        originY: number
+        cellSize: number
+        showCodes: boolean
+        beadStyle: boolean
+      },
+    ) => {
+      const pattern = patternRef.current
+      if (!pattern) return
+
+      const { originX, originY, cellSize, showCodes, beadStyle } = options
+      const fontSize = Math.max(7, Math.floor(cellSize * 0.28))
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.font = `600 ${fontSize}px sans-serif`
+
+      pattern.cells.forEach((paletteIndex, index) => {
+        const column = index % pattern.width
+        const row = Math.floor(index / pattern.width)
+        const x = originX + column * cellSize
+        const y = originY + row * cellSize
+
+        if (paletteIndex < 0) {
+          ctx.fillStyle = (column + row) % 2 ? '#f7eee8' : '#ffffff'
+          ctx.fillRect(x, y, cellSize, cellSize)
+        } else {
+          const color = MARD_PALETTE[paletteIndex]
+          ctx.fillStyle = color.hex
+          ctx.fillRect(x, y, cellSize, cellSize)
+
+          if (beadStyle && cellSize >= 12) {
+            ctx.beginPath()
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.42)'
+            ctx.arc(x + cellSize / 2, y + cellSize / 2, Math.max(1.2, cellSize * 0.12), 0, Math.PI * 2)
+            ctx.fill()
+          }
+
+          if (showCodes) {
+            ctx.fillStyle = getContrastColor(color)
+            ctx.fillText(color.code, x + cellSize / 2, y + cellSize / 2)
+          }
+        }
+
+        ctx.strokeStyle =
+          column % 5 === 0 || row % 5 === 0 ? 'rgba(112, 56, 40, 0.32)' : 'rgba(112, 56, 40, 0.14)'
+        ctx.lineWidth = column % 5 === 0 || row % 5 === 0 ? 1 : 0.5
+        ctx.strokeRect(x, y, cellSize, cellSize)
+      })
     },
-  ) => {
-    const pattern = patternRef.current
-    if (!pattern) return
-
-    const { originX, originY, cellSize, showCodes, beadStyle } = options
-    const fontSize = Math.max(7, Math.floor(cellSize * 0.28))
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.font = `600 ${fontSize}px sans-serif`
-
-    pattern.cells.forEach((paletteIndex, index) => {
-      const column = index % pattern.width
-      const row = Math.floor(index / pattern.width)
-      const x = originX + (column * cellSize)
-      const y = originY + (row * cellSize)
-
-      if (paletteIndex < 0) {
-        ctx.fillStyle = (column + row) % 2 ? '#f7eee8' : '#ffffff'
-        ctx.fillRect(x, y, cellSize, cellSize)
-      } else {
-        const color = MARD_PALETTE[paletteIndex]
-        ctx.fillStyle = color.hex
-        ctx.fillRect(x, y, cellSize, cellSize)
-
-        if (beadStyle && cellSize >= 12) {
-          ctx.beginPath()
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)'
-          ctx.arc(x + (cellSize / 2), y + (cellSize / 2), Math.max(1.2, cellSize * 0.12), 0, Math.PI * 2)
-          ctx.fill()
-        }
-
-        if (showCodes) {
-          ctx.fillStyle = getContrastColor(color)
-          ctx.fillText(color.code, x + (cellSize / 2), y + (cellSize / 2))
-        }
-      }
-
-      ctx.strokeStyle = (column % 5 === 0 || row % 5 === 0)
-        ? 'rgba(112, 56, 40, 0.32)'
-        : 'rgba(112, 56, 40, 0.14)'
-      ctx.lineWidth = (column % 5 === 0 || row % 5 === 0) ? 1 : 0.5
-      ctx.strokeRect(x, y, cellSize, cellSize)
-    })
-  }, [])
+    [],
+  )
 
   const drawEditor = useCallback(async () => {
     if (!patternRef.current || !hasPattern) return
@@ -263,84 +274,88 @@ export default function PindouPage() {
     }
   }, [])
 
-  const refreshPatternView = useCallback((options: {
-    anchor?: { x: number; y: number }
-    resetPosition?: boolean
-    zoom?: number
-  } = {}) => {
-    const pattern = patternRef.current
-    if (!pattern) return
+  const refreshPatternView = useCallback(
+    (
+      options: {
+        anchor?: { x: number; y: number }
+        resetPosition?: boolean
+        zoom?: number
+      } = {},
+    ) => {
+      const pattern = patternRef.current
+      if (!pattern) return
 
-    const usage = getPatternStats(pattern.cells)
-    pattern.stats = usage.stats
-    pattern.totalBeads = usage.totalBeads
+      const usage = getPatternStats(pattern.cells)
+      pattern.stats = usage.stats
+      pattern.totalBeads = usage.totalBeads
 
-    const nextColorStats: ColorStatView[] = usage.stats.map((item) => ({
-      ...item,
-      percent: usage.totalBeads
-        ? `${(item.count * 100 / usage.totalBeads).toFixed(1)}%`
-        : '0%',
-      textColor: getContrastColor(item),
-    }))
+      const nextColorStats: ColorStatView[] = usage.stats.map((item) => ({
+        ...item,
+        percent: usage.totalBeads ? `${((item.count * 100) / usage.totalBeads).toFixed(1)}%` : '0%',
+        textColor: getContrastColor(item),
+      }))
 
-    const zoomValue = options.zoom ?? editorZoom
-    const cellSize = (editorFitCellRef.current || BASE_EDITOR_CELL) * zoomValue
-    const nextEditorWidth = Math.max(1, Math.round(pattern.width * cellSize))
-    const nextEditorHeight = Math.max(1, Math.round(pattern.height * cellSize))
-    const viewport = editorViewportRef.current || {
-      width: nextEditorWidth,
-      height: nextEditorHeight,
-    }
-    const bounds = getEditorPanBounds(nextEditorWidth, nextEditorHeight)
+      const zoomValue = options.zoom ?? editorZoom
+      const cellSize = (editorFitCellRef.current || BASE_EDITOR_CELL) * zoomValue
+      const nextEditorWidth = Math.max(1, Math.round(pattern.width * cellSize))
+      const nextEditorHeight = Math.max(1, Math.round(pattern.height * cellSize))
+      const viewport = editorViewportRef.current || {
+        width: nextEditorWidth,
+        height: nextEditorHeight,
+      }
+      const bounds = getEditorPanBounds(nextEditorWidth, nextEditorHeight)
 
-    let nextLeft = Number.isFinite(editorCanvasLeftRef.current as number)
-      ? (editorCanvasLeftRef.current as number)
-      : (viewport.width - nextEditorWidth) / 2
-    let nextTop = Number.isFinite(editorCanvasTopRef.current as number)
-      ? (editorCanvasTopRef.current as number)
-      : (viewport.height - nextEditorHeight) / 2
+      let nextLeft = Number.isFinite(editorCanvasLeftRef.current as number)
+        ? (editorCanvasLeftRef.current as number)
+        : (viewport.width - nextEditorWidth) / 2
+      let nextTop = Number.isFinite(editorCanvasTopRef.current as number)
+        ? (editorCanvasTopRef.current as number)
+        : (viewport.height - nextEditorHeight) / 2
 
-    if (options.anchor) {
-      nextLeft = (viewport.width / 2) - (options.anchor.x * nextEditorWidth)
-      nextTop = (viewport.height / 2) - (options.anchor.y * nextEditorHeight)
-    } else if (options.resetPosition) {
-      nextLeft = (viewport.width - nextEditorWidth) / 2
-      nextTop = (viewport.height - nextEditorHeight) / 2
-    }
+      if (options.anchor) {
+        nextLeft = viewport.width / 2 - options.anchor.x * nextEditorWidth
+        nextTop = viewport.height / 2 - options.anchor.y * nextEditorHeight
+      } else if (options.resetPosition) {
+        nextLeft = (viewport.width - nextEditorWidth) / 2
+        nextTop = (viewport.height - nextEditorHeight) / 2
+      }
 
-    nextLeft = Math.min(Math.max(bounds.minLeft, nextLeft), bounds.maxLeft)
-    nextTop = Math.min(Math.max(bounds.minTop, nextTop), bounds.maxTop)
-    editorCanvasLeftRef.current = nextLeft
-    editorCanvasTopRef.current = nextTop
+      nextLeft = Math.min(Math.max(bounds.minLeft, nextLeft), bounds.maxLeft)
+      nextTop = Math.min(Math.max(bounds.minTop, nextTop), bounds.maxTop)
+      editorCanvasLeftRef.current = nextLeft
+      editorCanvasTopRef.current = nextTop
 
-    setPatternDimensions(`${pattern.width} × ${pattern.height} 格`)
-    setTotalBeads(usage.totalBeads)
-    setColorStats(nextColorStats)
-    setEditorWidth(nextEditorWidth)
-    setEditorHeight(nextEditorHeight)
-    setEditorCanvasLeft(nextLeft)
-    setEditorCanvasTop(nextTop)
-    setCanUndo(historyRef.current.length > 0)
-    setCanRedo(futureRef.current.length > 0)
-  }, [editorZoom, getEditorPanBounds])
+      setPatternDimensions(`${pattern.width} × ${pattern.height} 格`)
+      setTotalBeads(usage.totalBeads)
+      setColorStats(nextColorStats)
+      setEditorWidth(nextEditorWidth)
+      setEditorHeight(nextEditorHeight)
+      setEditorCanvasLeft(nextLeft)
+      setEditorCanvasTop(nextTop)
+      setCanUndo(historyRef.current.length > 0)
+      setCanRedo(futureRef.current.length > 0)
+    },
+    [editorZoom, getEditorPanBounds],
+  )
 
   useEffect(() => {
     if (hasPattern) drawEditor()
   }, [hasPattern, editorWidth, editorHeight, editorCanvasLeft, editorCanvasTop, drawEditor])
 
-  const measureEditorViewport = () => new Promise<Viewport>((resolve, reject) => {
-    Taro.createSelectorQuery()
-      .select('.editor-scroll')
-      .fields({ size: true })
-      .exec((res) => {
-        const rect = res?.[0]
-        if (!rect?.width || !rect?.height) {
-          reject(new Error('editor viewport not found'))
-          return
-        }
-        resolve({ width: rect.width, height: rect.height })
-      })
-  })
+  const measureEditorViewport = () =>
+    new Promise<Viewport>((resolve, reject) => {
+      Taro.createSelectorQuery()
+        .select('.editor-scroll')
+        .fields({ size: true })
+        .exec((res) => {
+          const rect = res?.[0]
+          if (!rect?.width || !rect?.height) {
+            reject(new Error('editor viewport not found'))
+            return
+          }
+          resolve({ width: rect.width, height: rect.height })
+        })
+    })
 
   const fitEditorView = useCallback(async () => {
     const pattern = patternRef.current
@@ -349,13 +364,13 @@ export default function PindouPage() {
     try {
       const viewport = await measureEditorViewport()
       if (patternRef.current !== pattern) return
-      const availableWidth = Math.max(1, viewport.width - (EDITOR_FIT_PADDING * 2))
-      const availableHeight = Math.max(1, viewport.height - (EDITOR_FIT_PADDING * 2))
+      const availableWidth = Math.max(1, viewport.width - EDITOR_FIT_PADDING * 2)
+      const availableHeight = Math.max(1, viewport.height - EDITOR_FIT_PADDING * 2)
       editorViewportRef.current = viewport
-      editorFitCellRef.current = Math.max(0.1, Math.min(
-        availableWidth / pattern.width,
-        availableHeight / pattern.height,
-      ))
+      editorFitCellRef.current = Math.max(
+        0.1,
+        Math.min(availableWidth / pattern.width, availableHeight / pattern.height),
+      )
       editorCanvasLeftRef.current = null
       editorCanvasTopRef.current = null
       setEditorZoom(1)
@@ -454,7 +469,7 @@ export default function PindouPage() {
       return
     }
 
-    const gridHeight = Math.max(1, Math.round(gridWidth * imageInfo.height / imageInfo.width))
+    const gridHeight = Math.max(1, Math.round((gridWidth * imageInfo.height) / imageInfo.width))
     if (gridHeight > MAX_GRID_HEIGHT) {
       Taro.showToast({ title: '图片比例过长，请先裁剪原图', icon: 'none' })
       return
@@ -486,6 +501,7 @@ export default function PindouPage() {
       const firstColor = pattern.stats[0]
 
       setIsGenerating(false)
+      setAppliedSettings(settings)
       setHasPattern(true)
       setHasManualChanges(false)
       setHasExport(false)
@@ -504,6 +520,7 @@ export default function PindouPage() {
       editorViewportRef.current = null
       editorCanvasLeftRef.current = null
       editorCanvasTopRef.current = null
+      await new Promise<void>((resolve) => Taro.nextTick(() => resolve()))
       await fitEditorView()
     } catch (error: any) {
       setIsGenerating(false)
@@ -552,11 +569,7 @@ export default function PindouPage() {
       const fromIndex = replaceFromPaletteIndex
       if (fromIndex !== paletteIndex) {
         pushHistory(patternRef.current.cells.slice())
-        patternRef.current.cells = replacePatternColor(
-          patternRef.current.cells,
-          fromIndex,
-          paletteIndex,
-        )
+        patternRef.current.cells = replacePatternColor(patternRef.current.cells, fromIndex, paletteIndex)
         futureRef.current = []
         markManualChange()
       }
@@ -576,12 +589,19 @@ export default function PindouPage() {
     if (next === editorZoom) return
 
     const viewport = editorViewportRef.current
-    const anchor = viewport && editorWidth && editorHeight
-      ? {
-        x: Math.min(Math.max(((viewport.width / 2) - (editorCanvasLeftRef.current || 0)) / editorWidth, 0), 1),
-        y: Math.min(Math.max(((viewport.height / 2) - (editorCanvasTopRef.current || 0)) / editorHeight, 0), 1),
-      }
-      : null
+    const anchor =
+      viewport && editorWidth && editorHeight
+        ? {
+            x: Math.min(
+              Math.max((viewport.width / 2 - (editorCanvasLeftRef.current || 0)) / editorWidth, 0),
+              1,
+            ),
+            y: Math.min(
+              Math.max((viewport.height / 2 - (editorCanvasTopRef.current || 0)) / editorHeight, 0),
+              1,
+            ),
+          }
+        : null
 
     const nextZoom = Number(next.toFixed(1))
     setEditorZoom(nextZoom)
@@ -591,7 +611,7 @@ export default function PindouPage() {
   const applyPatternCell = (column: number, row: number) => {
     const pattern = patternRef.current
     if (!pattern) return
-    const index = (row * pattern.width) + column
+    const index = row * pattern.width + column
     const nextValue = activeTool === 'eraser' ? -1 : selectedPaletteIndex
     if (nextValue < -1 || pattern.cells[index] === nextValue) return
     pattern.cells[index] = nextValue
@@ -642,10 +662,11 @@ export default function PindouPage() {
     if (!touch || !patternRef.current) return
     const x = Number.isFinite(touch.x) ? touch.x : touch.clientX
     const y = Number.isFinite(touch.y) ? touch.y : touch.clientY
-    const column = Math.floor(x * patternRef.current.width / editorWidth)
-    const row = Math.floor(y * patternRef.current.height / editorHeight)
+    const column = Math.floor((x * patternRef.current.width) / editorWidth)
+    const row = Math.floor((y * patternRef.current.height) / editorHeight)
 
-    if (column < 0 || row < 0 || column >= patternRef.current.width || row >= patternRef.current.height) return
+    if (column < 0 || row < 0 || column >= patternRef.current.width || row >= patternRef.current.height)
+      return
 
     const cell = { column, row }
     if (lastStrokeCellRef.current) {
@@ -683,14 +704,14 @@ export default function PindouPage() {
       const point = getEditorTouchPoint(touch)
       if (!point || !panTouchRef.current) return
       const bounds = getEditorPanBounds(editorWidth, editorHeight)
-      const left = Math.min(Math.max(
-        bounds.minLeft,
-        panTouchRef.current.left + (point.x - panTouchRef.current.x),
-      ), bounds.maxLeft)
-      const top = Math.min(Math.max(
-        bounds.minTop,
-        panTouchRef.current.top + (point.y - panTouchRef.current.y),
-      ), bounds.maxTop)
+      const left = Math.min(
+        Math.max(bounds.minLeft, panTouchRef.current.left + (point.x - panTouchRef.current.x)),
+        bounds.maxLeft,
+      )
+      const top = Math.min(
+        Math.max(bounds.minTop, panTouchRef.current.top + (point.y - panTouchRef.current.y)),
+        bounds.maxTop,
+      )
       editorCanvasLeftRef.current = left
       editorCanvasTopRef.current = top
       setEditorCanvasLeft(left)
@@ -740,19 +761,13 @@ export default function PindouPage() {
     const margin = 40
     const headerHeight = 94
     const coordinateSize = 34
-    const legendColumns = stats.length > 80
-      ? 5
-      : (stats.length > 36 ? 4 : (pattern.width < 20 ? 2 : 3))
+    const legendColumns = stats.length > 80 ? 5 : stats.length > 36 ? 4 : pattern.width < 20 ? 2 : 3
     const legendRowHeight = 42
     const legendRows = Math.ceil(stats.length / legendColumns)
-    const legendHeight = stats.length ? 54 + (legendRows * legendRowHeight) : 0
-    const verticalRoom = MAX_EXPORT_SIDE - (margin * 2) - headerHeight - coordinateSize - legendHeight
-    const horizontalRoom = MAX_EXPORT_SIDE - (margin * 2) - coordinateSize
-    const cellSize = Math.floor(Math.min(
-      36,
-      horizontalRoom / pattern.width,
-      verticalRoom / pattern.height,
-    ))
+    const legendHeight = stats.length ? 54 + legendRows * legendRowHeight : 0
+    const verticalRoom = MAX_EXPORT_SIDE - margin * 2 - headerHeight - coordinateSize - legendHeight
+    const horizontalRoom = MAX_EXPORT_SIDE - margin * 2 - coordinateSize
+    const cellSize = Math.floor(Math.min(36, horizontalRoom / pattern.width, verticalRoom / pattern.height))
 
     if (cellSize < 12) {
       throw { userMessage: '图纸过大，请减少网格尺寸' }
@@ -761,18 +776,14 @@ export default function PindouPage() {
     const gridWidth = pattern.width * cellSize
     const gridHeight = pattern.height * cellSize
     const legendMinimumWidth = legendColumns * 230
-    const width = Math.ceil(Math.min(
-      MAX_EXPORT_SIDE,
-      Math.max(
-        (margin * 2) + coordinateSize + gridWidth,
-        (margin * 2) + legendMinimumWidth,
+    const width = Math.ceil(
+      Math.min(
+        MAX_EXPORT_SIDE,
+        Math.max(margin * 2 + coordinateSize + gridWidth, margin * 2 + legendMinimumWidth),
       ),
-    ))
-    const height = Math.ceil((margin * 2) + headerHeight + coordinateSize + gridHeight + legendHeight)
-    const gridX = Math.max(
-      margin + coordinateSize,
-      Math.round((width - gridWidth + coordinateSize) / 2),
     )
+    const height = Math.ceil(margin * 2 + headerHeight + coordinateSize + gridHeight + legendHeight)
+    const gridX = Math.max(margin + coordinateSize, Math.round((width - gridWidth + coordinateSize) / 2))
     const gridY = margin + headerHeight + coordinateSize
 
     canvas.width = width
@@ -799,12 +810,12 @@ export default function PindouPage() {
     ctx.textBaseline = 'middle'
     for (let column = 0; column < pattern.width; column += 1) {
       if (pattern.width > 52 && column % 5 !== 0) continue
-      ctx.fillText(String(column + 1), gridX + (column * cellSize) + (cellSize / 2), gridY - 17)
+      ctx.fillText(String(column + 1), gridX + column * cellSize + cellSize / 2, gridY - 17)
     }
     ctx.textAlign = 'right'
     for (let row = 0; row < pattern.height; row += 1) {
       if (pattern.height > 52 && row % 5 !== 0) continue
-      ctx.fillText(String(row + 1), gridX - 9, gridY + (row * cellSize) + (cellSize / 2))
+      ctx.fillText(String(row + 1), gridX - 9, gridY + row * cellSize + cellSize / 2)
     }
 
     drawPatternGrid(ctx, {
@@ -818,7 +829,7 @@ export default function PindouPage() {
     if (stats.length) {
       const legendY = gridY + gridHeight + 34
       const legendX = margin
-      const columnWidth = (width - (margin * 2)) / legendColumns
+      const columnWidth = (width - margin * 2) / legendColumns
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       ctx.fillStyle = '#8f3f2e'
@@ -828,8 +839,8 @@ export default function PindouPage() {
       stats.forEach((item, index) => {
         const column = index % legendColumns
         const row = Math.floor(index / legendColumns)
-        const x = legendX + (column * columnWidth)
-        const y = legendY + 34 + (row * legendRowHeight)
+        const x = legendX + column * columnWidth
+        const y = legendY + 34 + row * legendRowHeight
         ctx.fillStyle = item.hex
         ctx.fillRect(x, y, 28, 28)
         ctx.strokeStyle = '#ead8ce'
@@ -919,14 +930,17 @@ export default function PindouPage() {
   const locked = isPatternLocked()
 
   return (
-    <View className='shell'>
+    <View className={`shell ${themeClass('pindou')}`}>
       <NavigationBar title='拼豆' background='var(--s-1-weak, #f5f7fa)' />
-      <ScrollView className='page-scroll' scrollY enhanced showScrollbar={false}>
+      <ScrollView
+        scrollIntoView={hasExport ? 'tool-export' : hasPattern ? 'tool-result' : ''}
+        className='page-scroll'
+        scrollY
+        enhanced
+        showScrollbar={false}
+      >
         <View className='page'>
-          <ToolIntroCard
-            title='图片变成拼豆图纸'
-            description='导入照片，使用 MARD 221 色板生成可编辑的拼豆图纸。'
-          />
+          <ToolIntroCard tool='pindou' />
 
           <View className='panel panel--first'>
             <View className='card-head'>
@@ -941,9 +955,13 @@ export default function PindouPage() {
                 <Image className='preview-thumb' src={originalPath} mode='aspectFill' />
                 <View className='image-info'>
                   <Text className='image-title'>原图已就绪</Text>
-                  <Text className='image-desc'>{originalSize} / {originalDimensions}</Text>
+                  <Text className='image-desc'>
+                    {originalSize} / {originalDimensions}
+                  </Text>
                 </View>
-                <View className='change-button' onClick={onChooseImage}>更换</View>
+                <View className='change-button' onClick={onChooseImage}>
+                  更换
+                </View>
               </View>
             ) : (
               <View className='uploader' onClick={onChooseImage}>
@@ -953,6 +971,7 @@ export default function PindouPage() {
                 <View className='upload-copy'>
                   <Text className='upload-title'>选择一张图片</Text>
                   <Text className='upload-desc'>支持从相册选择或直接拍照</Text>
+                  <Text className='upload-desc'>选图后会临时上传至微信云端做安全检测</Text>
                 </View>
               </View>
             )}
@@ -1020,112 +1039,116 @@ export default function PindouPage() {
               </View>
             </View>
 
-            <View
-              className={`primary-btn generate-button ${locked ? 'is-disabled' : ''}`}
-              onClick={onGenerate}
-            >
-              {isGenerating ? '正在生成' : (hasPattern ? '重新生成图纸' : '生成拼豆图纸')}
-            </View>
-          </View>
-
-          <View className='panel editor-panel'>
-            <View className='card-head'>
-              <View>
-                <Text className='card-title'>图纸预览与编辑</Text>
-                <Text className='card-subtitle'>{hasPattern ? patternDimensions : '生成后可手动微调每一颗豆'}</Text>
-              </View>
-              <Text className={`result-badge ${hasPattern ? 'is-ready' : ''}`}>
-                {hasPattern ? `${totalBeads} 颗` : '待生成'}
-              </Text>
-            </View>
-
-            {hasPattern ? (
-              <>
-                <View className='editor-toolbar'>
-                  <View className='tool-group tool-group-primary'>
-                    {(['pan', 'pen', 'eraser'] as ActiveTool[]).map((tool) => (
-                      <View
-                        key={tool}
-                        className={`tool-button ${activeTool === tool ? 'is-active' : ''}`}
-                        onClick={() => {
-                          if (tool === 'pen' && selectedPaletteIndex < 0) {
-                            openPalette()
-                            return
-                          }
-                          setActiveTool(tool)
-                        }}
-                      >
-                        <Text>{tool === 'pan' ? '移动' : tool === 'pen' ? '画笔' : '橡皮'}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-
-                <View className='color-picker-card' onClick={() => openPalette()}>
-                  <View className='color-preview-shell'>
-                    <View className='color-preview' style={{ background: selectedColorHex }} />
-                  </View>
-                  <View className='color-picker-copy'>
-                    <Text className='color-picker-label'>当前拼豆颜色</Text>
-                    <Text className='color-picker-value'>{selectedColorCode}</Text>
-                  </View>
-                  <View className='color-picker-action'>
-                    <Text>点击更换</Text>
-                    <Text className='chevron'>›</Text>
-                  </View>
-                </View>
-
-                <View className='editor-toolbar toolbar-secondary'>
-                  <View className='tool-group'>
-                    <View className={`square-button ${canUndo ? '' : 'is-disabled'}`} onClick={onUndo}>
-                      <Text>撤销</Text>
-                    </View>
-                    <View className={`square-button ${canRedo ? '' : 'is-disabled'}`} onClick={onRedo}>
-                      <Text>重做</Text>
-                    </View>
-                  </View>
-                  <View className='zoom-group'>
-                    <View className='zoom-button' onClick={() => changeZoom(-EDITOR_ZOOM_STEP)}>－</View>
-                    <Text className='zoom-value'>{editorZoom}×</Text>
-                    <View className='zoom-button' onClick={() => changeZoom(EDITOR_ZOOM_STEP)}>＋</View>
-                  </View>
-                </View>
-
-                <View className='editor-scroll'>
-                  <View className='editor-stage'>
-                    <Canvas
-                      type='2d'
-                      id='editorCanvas'
-                      canvasId='editorCanvas'
-                      className='editor-canvas'
-                      style={{
-                        width: `${editorWidth}px`,
-                        height: `${editorHeight}px`,
-                        left: `${editorCanvasLeft}px`,
-                        top: `${editorCanvasTop}px`,
-                      }}
-                      onTouchStart={onEditorTouchStart}
-                      onTouchMove={onEditorTouchMove}
-                      onTouchEnd={onEditorTouchEnd}
-                      onTouchCancel={onEditorTouchEnd}
-                    />
-                  </View>
-                </View>
-                <Text className='editor-tip'>移动模式可拖动画布；画笔或橡皮支持连续滑动操作。</Text>
-              </>
-            ) : (
-              <Text className='result-empty'>
-                选择图片并设置格数后，拼豆网格会显示在这里。所有转换都在当前设备完成。
+            {settingsChanged && (
+              <Text className='helper-note'>
+                参数已更改。重新生成后才会应用，当前预览和导出仍使用原图纸。
               </Text>
             )}
+            <View
+              hoverClass='tool-pressed'
+              className={`primary-btn generate-button ${locked || !hasImage ? 'is-disabled' : ''}`}
+              onClick={onGenerate}
+            >
+              {isGenerating ? '正在生成' : hasPattern ? '重新生成图纸' : '生成拼豆图纸'}
+            </View>
           </View>
+
+          {hasPattern ? (
+            <View id='tool-result' className='panel editor-panel'>
+              <View className='card-head'>
+                <View>
+                  <Text className='card-title'>图纸预览与编辑</Text>
+                  <Text className='card-subtitle'>{patternDimensions}</Text>
+                </View>
+                <Text className='result-badge is-ready'>{`${totalBeads} 颗`}</Text>
+              </View>
+
+              <View className='editor-toolbar'>
+                <View className='tool-group tool-group-primary'>
+                  {(['pan', 'pen', 'eraser'] as ActiveTool[]).map((tool) => (
+                    <View
+                      key={tool}
+                      className={`tool-button ${activeTool === tool ? 'is-active' : ''}`}
+                      onClick={() => {
+                        if (tool === 'pen' && selectedPaletteIndex < 0) {
+                          openPalette()
+                          return
+                        }
+                        setActiveTool(tool)
+                      }}
+                    >
+                      <Text>{tool === 'pan' ? '移动' : tool === 'pen' ? '画笔' : '橡皮'}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+
+              <View className='color-picker-card' onClick={() => openPalette()}>
+                <View className='color-preview-shell'>
+                  <View className='color-preview' style={{ background: selectedColorHex }} />
+                </View>
+                <View className='color-picker-copy'>
+                  <Text className='color-picker-label'>当前拼豆颜色</Text>
+                  <Text className='color-picker-value'>{selectedColorCode}</Text>
+                </View>
+                <View className='color-picker-action'>
+                  <Text>点击更换</Text>
+                  <Text className='chevron'>›</Text>
+                </View>
+              </View>
+
+              <View className='editor-toolbar toolbar-secondary'>
+                <View className='tool-group'>
+                  <View className={`square-button ${canUndo ? '' : 'is-disabled'}`} onClick={onUndo}>
+                    <Text>撤销</Text>
+                  </View>
+                  <View className={`square-button ${canRedo ? '' : 'is-disabled'}`} onClick={onRedo}>
+                    <Text>重做</Text>
+                  </View>
+                </View>
+                <View className='zoom-group'>
+                  <View className='zoom-button' onClick={() => changeZoom(-EDITOR_ZOOM_STEP)}>
+                    －
+                  </View>
+                  <Text className='zoom-value'>{editorZoom}×</Text>
+                  <View className='zoom-button' onClick={() => changeZoom(EDITOR_ZOOM_STEP)}>
+                    ＋
+                  </View>
+                </View>
+              </View>
+
+              <View className='editor-scroll'>
+                <View className='editor-stage'>
+                  <Canvas
+                    type='2d'
+                    id='editorCanvas'
+                    canvasId='editorCanvas'
+                    className='editor-canvas'
+                    style={{
+                      width: `${editorWidth}px`,
+                      height: `${editorHeight}px`,
+                      left: `${editorCanvasLeft}px`,
+                      top: `${editorCanvasTop}px`,
+                    }}
+                    onTouchStart={onEditorTouchStart}
+                    onTouchMove={onEditorTouchMove}
+                    onTouchEnd={onEditorTouchEnd}
+                    onTouchCancel={onEditorTouchEnd}
+                  />
+                </View>
+              </View>
+              <Text className='editor-tip'>移动模式可拖动画布；画笔或橡皮支持连续滑动操作。</Text>
+            </View>
+          ) : null}
 
           {hasPattern ? (
             <View className='panel'>
               <View className='card-head'>
                 <View>
                   <Text className='card-title'>MARD 色号用量</Text>
-                  <Text className='card-subtitle'>{colorStats.length} 种颜色，共 {totalBeads} 颗</Text>
+                  <Text className='card-subtitle'>
+                    {colorStats.length} 种颜色，共 {totalBeads} 颗
+                  </Text>
                 </View>
                 <Text className='replace-hint'>点色号可整版替换</Text>
               </View>
@@ -1157,47 +1180,52 @@ export default function PindouPage() {
             </View>
           ) : null}
 
-          <View className='panel export-panel'>
-            <View className='card-head'>
-              <View>
-                <Text className='card-title'>导出图纸</Text>
-                <Text className='card-subtitle'>PNG 包含坐标、网格、色号和用量统计</Text>
+          {hasPattern && (
+            <View id='tool-export' className='panel export-panel'>
+              <View className='card-head'>
+                <View>
+                  <Text className='card-title'>导出图纸</Text>
+                  <Text className='card-subtitle'>PNG 包含坐标、网格、色号和用量统计</Text>
+                </View>
+                <Text className={`result-badge ${hasExport ? 'is-ready' : ''}`}>
+                  {hasExport ? outputSize : '待导出'}
+                </Text>
               </View>
-              <Text className={`result-badge ${hasExport ? 'is-ready' : ''}`}>
-                {hasExport ? outputSize : '待导出'}
-              </Text>
-            </View>
 
-            {hasExport ? (
-              <View className='export-preview' onClick={onPreviewExport}>
-                <Image className='export-image' src={outputPath} mode='aspectFit' />
-                <Text className='preview-mask'>点击查看完整图纸</Text>
+              {hasExport ? (
+                <View className='export-preview' onClick={onPreviewExport}>
+                  <Image className='export-image' src={outputPath} mode='aspectFit' />
+                  <Text className='preview-mask'>点击查看完整图纸</Text>
+                </View>
+              ) : null}
+
+              <View
+                hoverClass='tool-pressed'
+                className={`primary-btn export-button ${isExporting ? 'is-disabled' : ''}`}
+                onClick={onExport}
+              >
+                {isExporting ? '正在导出' : hasExport ? '重新导出 PNG' : '导出高清 PNG'}
               </View>
-            ) : null}
 
-            <View
-              className={`primary-btn export-button ${isExporting ? 'is-disabled' : ''}`}
-              onClick={onExport}
-            >
-              {isExporting ? '正在导出' : (hasExport ? '重新导出 PNG' : '导出高清 PNG')}
+              <MediaResultActions
+                available={hasExport && Boolean(outputPath)}
+                busy={isSaving || isExporting || isGenerating}
+                title={hasExport ? '高清拼豆图纸已生成' : '导出后可以保存到相册'}
+                desc={hasExport ? '屏幕色仅供参考，实体豆可能存在色差' : '图纸会以 PNG 格式生成'}
+                onSave={onSave}
+              />
             </View>
-
-            <MediaResultActions
-              available={hasExport && Boolean(outputPath)}
-              busy={isSaving || isExporting || isGenerating}
-              title={hasExport ? '高清拼豆图纸已生成' : '导出后可以保存到相册'}
-              desc={hasExport ? '屏幕色仅供参考，实体豆可能存在色差' : '图纸会以 PNG 格式生成'}
-              onSave={onSave}
-            />
-          </View>
+          )}
         </View>
       </ScrollView>
 
       {showPalette ? (
-        <View className='palette-overlay' onClick={() => {
-          setShowPalette(false)
-          setReplaceFromPaletteIndex(-1)
-        }}
+        <View
+          className='palette-overlay'
+          onClick={() => {
+            setShowPalette(false)
+            setReplaceFromPaletteIndex(-1)
+          }}
         >
           <View className='palette-sheet' onClick={(e) => e.stopPropagation()}>
             <View className='palette-head'>
@@ -1228,7 +1256,10 @@ export default function PindouPage() {
                         <Text className='palette-check'>✓</Text>
                       </View>
                     ) : null}
-                    <View className='palette-swatch' style={{ background: item.hex, color: item.textColor }}>
+                    <View
+                      className='palette-swatch'
+                      style={{ background: item.hex, color: item.textColor }}
+                    >
                       {item.code}
                     </View>
                     <Text className='palette-hex'>{item.hex}</Text>
