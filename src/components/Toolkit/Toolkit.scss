@@ -94,16 +94,16 @@
   font-weight: 700;
 }
 .kit-mark {
-  display: flex;
-  flex-wrap: wrap;
+  position: relative;
+  flex: none;
   width: 20px;
   height: 20px;
   margin-right: 7px;
 }
 .kit-tile {
+  position: absolute;
   width: 8px;
   height: 8px;
   border-radius: 2px;
   background: #1677ff;
-  margin: 1px;
 }

@@ -60,12 +60,16 @@
   color: #345c88;
 }
 .home-start {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
   background: #1763d9;
   color: white;
   border-radius: 18px;
   font-size: 13px;
-  width: 84px;
-  line-height: 32px;
+  width: 88px;
+  line-height: 18px;
   text-align: center;
 }
 .home-heading {

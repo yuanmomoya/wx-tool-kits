@@ -50,7 +50,9 @@ function FeaturedCarousel() {
               <View className='home-copy'>
                 <Text className='home-title'>{tool.shortTitle || tool.title}</Text>
                 <Text className='home-desc'>{caption}</Text>
-                <View className='home-start'>{action}　→</View>
+                <View className='home-start'>
+                  <Text>{action}　→</Text>
+                </View>
               </View>
             </View>
           </SwiperItem>

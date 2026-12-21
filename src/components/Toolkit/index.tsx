@@ -24,7 +24,11 @@ export function ToolkitPage({ title, children, header, footer, error, scrollKey,
                 <View
                   key={index}
                   className='kit-tile'
-                  style={{ opacity: index === 1 || index === 2 ? 0.52 : 1 }}
+                  style={{
+                    left: index % 2 ? '55%' : '5%',
+                    top: index < 2 ? '5%' : '55%',
+                    opacity: index === 1 || index === 2 ? 0.52 : 1,
+                  }}
                 />
               ))}
             </View>

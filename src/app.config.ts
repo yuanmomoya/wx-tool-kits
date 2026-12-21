@@ -61,6 +61,8 @@ export default defineAppConfig({
     },
   },
   window: {
+    // 在支持的基础库中，回退到 WebView 时继续使用 glass-easel。
+    glassEaselWebview: true,
     backgroundTextStyle: 'light',
     navigationBarBackgroundColor: '#f5f7fa',
     navigationBarTitleText: '全能工具箱',
