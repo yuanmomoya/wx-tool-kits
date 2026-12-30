@@ -156,10 +156,16 @@ export default function PriceComparePage() {
     title: '比价计算器：快速比较哪个规格更便宜',
   }))
 
-  const getAdvantageText = (diffPrice: number, diffPercent: number, unitTargetText: string) => {
-    if (Math.abs(diffPrice) < PRICE_EPSILON) return '和第二名单价相同'
-    const percentText = formatNumber(diffPercent, diffPercent >= 10 ? 0 : 1)
-    return `便宜 ${formatPrice(diffPrice)} ${unitTargetText}，约 ${percentText}%`
+  const isSamePrice = (a: number, b: number) =>
+    Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b), 1e-12) * PRICE_EPSILON
+
+  const getAdvantageText = (bestPrice: number, secondPrice: number, diffPercent: number, unitTargetText: string) => {
+    const diffPrice = secondPrice - bestPrice
+    if (isSamePrice(bestPrice, secondPrice)) return '和第二名单价相同'
+    const formattedDiff = formatPrice(diffPrice)
+    const pricePart = formattedDiff === '0' ? '略低于' : `便宜 ${formattedDiff} ${unitTargetText}，`
+    const percentText = diffPercent < 0.05 ? '不足 0.1%' : `约 ${formatNumber(diffPercent, diffPercent >= 10 ? 0 : 1)}%`
+    return formattedDiff === '0' ? `单价略低（${percentText}）` : `${pricePart}${percentText}`
   }
 
   const applyCompareState = (modeKey: string, sourceItems: CompareItem[]) => {
@@ -169,7 +175,7 @@ export default function PriceComparePage() {
       return {
         ...normalized,
         itemNumber: index + 1,
-        displayName: normalized.name || `第 ${index + 1} 个商品`,
+        displayName: normalized.name.trim() || `第 ${index + 1} 个商品`,
       }
     })
     const validItems = itemsWithName.filter((item) => item.hasValid)
@@ -179,19 +185,21 @@ export default function PriceComparePage() {
     const nextHasResult = validItems.length >= 2
     const bestPrice = bestItem ? bestItem.unitPrice : 0
     const tiedBestCount = nextHasResult
-      ? validItems.filter((item) => Math.abs(item.unitPrice - bestPrice) < PRICE_EPSILON).length
+      ? validItems.filter((item) => isSamePrice(item.unitPrice, bestPrice)).length
       : 0
-    const secondDiff = nextHasResult && secondItem ? secondItem.unitPrice - bestPrice : 0
-    const secondDiffPercent = nextHasResult ? savingsPercent(bestPrice, secondItem.unitPrice) : 0
-    const advantageText = getAdvantageText(secondDiff, secondDiffPercent, mode.unitTargetText)
+    const secondDiffPercent = nextHasResult && secondItem ? savingsPercent(bestPrice, secondItem.unitPrice) : 0
+    const advantageText =
+      nextHasResult && secondItem
+        ? getAdvantageText(bestPrice, secondItem.unitPrice, secondDiffPercent, mode.unitTargetText)
+        : '--'
 
     const nextItems = itemsWithName.map((item) => {
-      const isBest = nextHasResult && item.hasValid && Math.abs(item.unitPrice - bestPrice) < PRICE_EPSILON
+      const isBest = nextHasResult && item.hasValid && isSamePrice(item.unitPrice, bestPrice)
       let savingText = ''
       if (isBest) savingText = tiedBestCount > 1 ? '并列最低' : '最划算'
       else if (nextHasResult && item.hasValid) {
         const percent = (item.unitPrice / bestPrice - 1) * 100
-        savingText = `贵 ${formatNumber(percent, percent >= 10 ? 0 : 1)}%`
+        savingText = percent < 0.05 ? '贵不足 0.1%' : `贵 ${formatNumber(percent, percent >= 10 ? 0 : 1)}%`
       }
       return { ...item, isBest, savingText }
     })
@@ -199,7 +207,7 @@ export default function PriceComparePage() {
     let title = '至少填写 2 个商品的价格和规格'
     if (nextHasResult) {
       title =
-        tiedBestCount > 1 ? `${tiedBestCount} 个商品单价持平` : `建议选第 ${bestItem.itemNumber} 个商品`
+        tiedBestCount > 1 ? `${tiedBestCount} 个商品单价持平` : `建议选${bestItem.displayName}`
     }
 
     setActiveMode(modeKey)

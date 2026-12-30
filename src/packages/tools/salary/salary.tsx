@@ -55,8 +55,9 @@ export default function SalaryPage() {
       setExpanded(true)
       return setError('请检查各项缴费比例，无需缴纳请填 0，合计不能超过 100%')
     }
-    if (!(Number(data.special) >= 0)) return setError('专项附加扣除应为非负数')
-    setResult(calculateSalary(gross, social, fund, Number(data.special)))
+    const special = Number(data.special || 0)
+    if (!Number.isFinite(special) || special < 0) return setError('专项附加扣除应为非负数')
+    setResult(calculateSalary(gross, social, fund, special))
   }
 
   return (
@@ -118,7 +119,7 @@ export default function SalaryPage() {
             {rates.map(([key, name]) => (
               <View key={key}>
                 <Field label={name} unit='%' value={data[key]} onChange={(v) => update(key, v)} />
-                {gross > 0 && data[key] && Number(data[key]) >= 0 && (
+                {Number.isFinite(gross) && gross > 0 && data[key] && Number.isFinite(Number(data[key])) && Number(data[key]) >= 0 && (
                   <Text className='salary-preview'>
                     个人扣除 {formatMoney((gross * Number(data[key])) / 100)} 元
                   </Text>

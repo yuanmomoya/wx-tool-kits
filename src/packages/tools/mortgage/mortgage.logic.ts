@@ -3,19 +3,33 @@ export type RepaymentMode = 'equal-interest' | 'equal-principal'
 export interface MortgageMonth { month: number; payment: number; principal: number; interest: number; balance: number }
 
 export function calculateMortgage(principal: number, annualRate: number, months: number, mode: RepaymentMode) {
-  if (principal < 0 || annualRate < 0 || !Number.isInteger(months) || months <= 0) throw new RangeError('贷款参数无效')
+  if (
+    !Number.isFinite(principal) ||
+    !Number.isFinite(annualRate) ||
+    principal < 0 ||
+    annualRate < 0 ||
+    !Number.isInteger(months) ||
+    months <= 0
+  ) {
+    throw new RangeError('贷款参数无效')
+  }
   const monthlyRate = annualRate / 12 / 100
   const schedule: MortgageMonth[] = []
   let balance = principal
-  const equalPayment = monthlyRate === 0
-    ? principal / months
-    : principal * monthlyRate * (1 + monthlyRate) ** months / ((1 + monthlyRate) ** months - 1)
+  const firstPrincipal =
+    monthlyRate === 0
+      ? principal / months
+      : (principal * monthlyRate) / Math.expm1(months * Math.log1p(monthlyRate))
   const monthlyPrincipal = principal / months
   for (let month = 1; month <= months; month += 1) {
     const interest = balance * monthlyRate
-    const currentPrincipal = mode === 'equal-interest' ? Math.min(balance, equalPayment - interest) : Math.min(balance, monthlyPrincipal)
+    const rawPrincipal =
+      mode === 'equal-interest'
+        ? firstPrincipal * (1 + monthlyRate) ** (month - 1)
+        : monthlyPrincipal
+    const currentPrincipal = month === months ? balance : Math.min(balance, rawPrincipal)
     const payment = currentPrincipal + interest
-    balance = Math.max(0, balance - currentPrincipal)
+    balance = month === months ? 0 : Math.max(0, balance - currentPrincipal)
     schedule.push({ month, payment, principal: currentPrincipal, interest, balance })
   }
   const totalPayment = schedule.reduce((sum, item) => sum + item.payment, 0)

@@ -320,7 +320,7 @@ export default function ChoiceHelperPage() {
                     <View
                       className='reel-track'
                       style={{
-                        transform: `translateY(${reelOffset}px)`,
+                        transform: `translateY(${reelOffset * 2}rpx)`,
                         transitionDuration: `${reelDuration}ms`,
                       }}
                     >

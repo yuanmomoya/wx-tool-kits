@@ -24,12 +24,14 @@
   background: var(--p-weak, #eaf3ff);
 }
 .level-label {
+  display: block;
   color: var(--c-33, #1f2329);
   font-size: 13px;
   font-weight: 700;
 }
 .level-item.is-active .level-label { color: var(--p-main, #1677ff); }
 .level-desc {
+  display: block;
   margin-top: 4px;
   color: var(--c-99, #86909c);
   font-size: 11px;

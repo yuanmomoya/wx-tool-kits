@@ -294,37 +294,52 @@ export async function localCompress(
     const allowed = allowedError(target)
     const upper = target + allowed
 
-    onProgress(25, '逼近目标体积')
-    let lo = 20
-    let hi = 95
-    let found = false
-
-    for (let i = 0; i < 10; i++) {
-      assertNotCancelled(signal)
-      const mid = Math.round((lo + hi) / 2)
-      onProgress(25 + i * 5, `尝试质量 ${mid}%`)
-      const out = await encodeAt(width, height, mid)
-      if (Math.abs(out.size - target) < Math.abs(bestSize - target)) {
-        bestPath = out.path
-        bestSize = out.size
-        bestW = width
-        bestH = height
-      }
-      if (out.size > upper) {
-        hi = mid - 1
-      } else {
-        lo = mid + 1
-        found = out.size <= upper
-        if (Math.abs(out.size - target) <= allowed) {
-          found = true
-          break
+    type Candidate = { path: string; size: number; width: number; height: number }
+    const candidates: { bestInBudget: Candidate | null; smallestOver: Candidate | null } = {
+      bestInBudget: null,
+      smallestOver: null,
+    }
+    const recordCandidate = (out: { path: string; size: number }, w: number, h: number) => {
+      if (out.size <= target) {
+        if (!candidates.bestInBudget || out.size > candidates.bestInBudget.size) {
+          candidates.bestInBudget = { path: out.path, size: out.size, width: w, height: h }
         }
+      } else if (!candidates.smallestOver || out.size < candidates.smallestOver.size) {
+        candidates.smallestOver = { path: out.path, size: out.size, width: w, height: h }
       }
-      if (lo > hi) break
+    }
+
+    onProgress(25, '逼近目标体积')
+
+    if (outFmt === 'png') {
+      assertNotCancelled(signal)
+      onProgress(40, '检查 PNG 体积')
+      const out = await encodeAt(width, height, 100)
+      recordCandidate(out, width, height)
+    } else {
+      let lo = 20
+      let hi = 95
+
+      for (let i = 0; i < 10; i++) {
+        assertNotCancelled(signal)
+        const mid = Math.round((lo + hi) / 2)
+        onProgress(25 + i * 5, `尝试质量 ${mid}%`)
+        const out = await encodeAt(width, height, mid)
+        recordCandidate(out, width, height)
+        if (out.size > target) {
+          hi = mid - 1
+        } else {
+          lo = mid + 1
+          if (target - out.size <= allowed) {
+            break
+          }
+        }
+        if (lo > hi) break
+      }
     }
 
     // 质量压到最低仍超标：逐步缩小尺寸
-    if (bestSize > upper) {
+    if (!candidates.bestInBudget) {
       onProgress(75, '缩小尺寸以逼近目标')
       let curW = width
       let curH = height
@@ -335,20 +350,20 @@ export async function localCompress(
         if (curW < 32 || curH < 32) break
         onProgress(75 + i, `缩小至 ${curW}×${curH}`)
         const out = await encodeAt(curW, curH, 20)
-        if (out.size < bestSize || out.size <= upper) {
-          bestPath = out.path
-          bestSize = out.size
-          bestW = curW
-          bestH = curH
-        }
-        if (bestSize <= upper) {
-          found = true
-          break
-        }
+        recordCandidate(out, curW, curH)
+        if (candidates.bestInBudget) break
       }
     }
 
-    reachedTarget = found && bestSize <= upper
+    const chosen = candidates.bestInBudget || candidates.smallestOver
+    if (chosen) {
+      bestPath = chosen.path
+      bestSize = chosen.size
+      bestW = chosen.width
+      bestH = chosen.height
+    }
+
+    reachedTarget = Boolean(chosen && chosen.size <= upper)
     if (!reachedTarget) {
       message = `暂未达到目标约 ${(target / 1024).toFixed(0)}KB，已输出最接近结果 ${
         bestSize < 1024 * 1024

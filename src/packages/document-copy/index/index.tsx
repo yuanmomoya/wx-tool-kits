@@ -112,9 +112,10 @@ export default function DocumentCopyPage() {
 
   const pdfPathRef = useRef('')
   const pdfCacheRef = useRef(createLazyPdfCache())
+  const [picking, setPicking] = useState(false)
   const panTouchRef = useRef<{ x: number; y: number; crop: CropState } | null>(null)
 
-  const isBusy = generating || pdfGenerating || saving
+  const isBusy = picking || generating || pdfGenerating || saving
   const watermarkEnabled = watermarkPresetId !== 'off'
   const maxCount = mode === 'id-card' ? 2 : MAX_MATERIALS
   const remainCount = Math.max(0, maxCount - items.length)
@@ -223,10 +224,11 @@ export default function DocumentCopyPage() {
       return
     }
 
-    const files = await chooseImages({ count: Math.min(remainCount, 9) })
-    if (!files.length) return
-
+    setPicking(true)
     try {
+      const files = await chooseImages({ count: Math.min(remainCount, 9) })
+      if (!files.length) return
+
       const startIndex = items.length
       const nextItems = await Promise.all(
         files.map((file, offset) => loadItem(file.tempFilePath, roleForIndex(mode, startIndex + offset))),
@@ -236,6 +238,8 @@ export default function DocumentCopyPage() {
       if (!activeId && next[0]) setActiveId(next[0].id)
     } catch {
       Taro.showToast({ title: '读取图片失败', icon: 'none' })
+    } finally {
+      setPicking(false)
     }
   }
 
@@ -576,6 +580,7 @@ export default function DocumentCopyPage() {
         showMenu: true,
       } as any)
     } catch (error: any) {
+      if (isSaveCancel(error)) return
       setResultNote('PDF 操作失败')
       Taro.showToast({ title: error?.message || '预览 PDF 失败', icon: 'none' })
     }
@@ -602,6 +607,7 @@ export default function DocumentCopyPage() {
         fileName: '证件材料复印排版.pdf',
       })
     } catch (error: any) {
+      if (isSaveCancel(error)) return
       setResultNote('PDF 操作失败')
       Taro.showToast({ title: error?.message || '发送 PDF 失败', icon: 'none' })
     }
@@ -819,6 +825,7 @@ export default function DocumentCopyPage() {
               <View id='documentCopyEditorHost' className='editor-stage-shell'>
                 <View
                   className='editor-stage'
+                  catchMove
                   style={{ width: `${editorStageSize.width}px`, height: `${editorStageSize.height}px` }}
                   onTouchStart={onEditorTouchStart}
                   onTouchMove={onEditorTouchMove}

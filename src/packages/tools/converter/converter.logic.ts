@@ -1,6 +1,6 @@
 export const UNIT_GROUPS = {
   length: { m: 1, km: 1000, cm: 0.01, mm: 0.001, in: 0.0254 },
-  area: { m2: 1, km2: 1_000_000, cm2: 0.0001, mu: 666.6666667 },
+  area: { m2: 1, km2: 1_000_000, cm2: 0.0001, mu: 2000 / 3 },
   weight: { kg: 1, g: 0.001, t: 1000, lb: 0.45359237 },
   volume: { l: 1, ml: 0.001, m3: 1000, gal: 3.785411784 },
 } as const

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ScrollView, Text, Video, View } from '@tarojs/components'
-import Taro, { useShareAppMessage, useShareTimeline } from '@tarojs/taro'
+import Taro, { useShareAppMessage, useShareTimeline, useUnload } from '@tarojs/taro'
 
 import NavigationBar from '@/components/NavigationBar'
 import MediaResultActions from '@/packages/tools/components/MediaResultActions'
@@ -61,7 +61,8 @@ const getChooseVideoErrorMessage = (error: unknown) => {
     return '小程序隐私指引未声明视频选择权限'
   if (
     message.includes('privacy permission is not authorized') ||
-    message.includes('require privacy authorize')
+    message.includes('require privacy authorize') ||
+    message.includes('requireprivacyauthorize')
   ) {
     return '请先同意小程序隐私保护指引'
   }
@@ -80,8 +81,24 @@ export default function VideoCompressPage() {
   const [compressionRatio, setCompressionRatio] = useState('--')
   const [compressionNote, setCompressionNote] = useState('')
   const [videoInfo, setVideoInfo] = useState<VideoInfo | null>(null)
+  const [picking, setPicking] = useState(false)
   const [compressing, setCompressing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const tempOutputPathRef = useRef('')
+
+  const cleanupTempOutput = (path = tempOutputPathRef.current) => {
+    if (!path || !Taro.getFileSystemManager) return
+    if (tempOutputPathRef.current === path) tempOutputPathRef.current = ''
+    try {
+      Taro.getFileSystemManager().unlink({ filePath: path, complete: () => {} })
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+
+  useUnload(() => {
+    cleanupTempOutput()
+  })
 
   const showDesktopUnsupportedToast = () => {
     Taro.showToast({ title: '请在手机端使用视频压缩', icon: 'none' })
@@ -127,6 +144,7 @@ export default function VideoCompressPage() {
       const res = await Taro.chooseMedia({
         count: 1,
         mediaType: ['video'],
+        sizeType: ['original'],
         sourceType: ['album'],
       })
       const file = res.tempFiles?.[0]
@@ -155,25 +173,38 @@ export default function VideoCompressPage() {
         return
       }
     } catch (error: any) {
-      if (String(error?.errMsg || '').includes('cancel')) return
+      const errMsg = String(error?.errMsg || error?.message || '').toLowerCase()
+      if (errMsg.includes('cancel')) return
+      if (
+        errMsg.includes('privacy') ||
+        errMsg.includes('authorize') ||
+        errMsg.includes('auth') ||
+        errMsg.includes('permission') ||
+        errMsg.includes('deny')
+      ) {
+        throw error
+      }
     }
 
     await chooseVideoByMedia()
   }
 
   const onChooseVideo = async () => {
-    if (compressing || saving) return
+    if (picking || compressing || saving) return
     if (isDesktopPlatform()) {
       showDesktopUnsupportedToast()
       return
     }
 
+    setPicking(true)
     try {
       await ensurePrivacyAuthorize()
       await chooseVideoFromAlbum()
     } catch (error: any) {
       const title = getChooseVideoErrorMessage(error)
       if (title) Taro.showToast({ title, icon: 'none' })
+    } finally {
+      setPicking(false)
     }
   }
 
@@ -257,7 +288,7 @@ export default function VideoCompressPage() {
 
   const getSavableVideoPath = async (filePath: string) => {
     const env = (Taro as any).env
-    if (!Taro.getFileSystemManager || !env?.USER_DATA_PATH) return filePath
+    if (!Taro.getFileSystemManager || !env?.USER_DATA_PATH) return { path: filePath, temp: '' }
 
     const fs = Taro.getFileSystemManager()
     const targetPath = `${env.USER_DATA_PATH}/video-compress-output.mp4`
@@ -269,16 +300,20 @@ export default function VideoCompressPage() {
       })
     })
 
-    await new Promise<void>((resolve, reject) => {
-      fs.copyFile({
-        srcPath: filePath,
-        destPath: targetPath,
-        success: () => resolve(),
-        fail: reject,
+    try {
+      await new Promise<void>((resolve, reject) => {
+        fs.copyFile({
+          srcPath: filePath,
+          destPath: targetPath,
+          success: () => resolve(),
+          fail: reject,
+        })
       })
-    })
-
-    return targetPath
+      tempOutputPathRef.current = targetPath
+      return { path: targetPath, temp: targetPath }
+    } catch {
+      return { path: filePath, temp: '' }
+    }
   }
 
   const onSave = async () => {
@@ -286,13 +321,15 @@ export default function VideoCompressPage() {
       Taro.showToast({ title: '请先压缩视频', icon: 'none' })
       return
     }
-    if (saving) return
+    if (picking || compressing || saving) return
     setSaving(true)
 
+    let copiedPath = ''
     try {
-      const savablePath = await getSavableVideoPath(compressedPath)
+      const savable = await getSavableVideoPath(compressedPath)
+      copiedPath = savable.temp
       await saveVideoToAlbum({
-        filePath: savablePath,
+        filePath: savable.path,
         permissionText: '打开权限后就能保存压缩后的视频。',
       })
       Taro.showToast({ title: '已保存到相册', icon: 'success' })
@@ -300,6 +337,7 @@ export default function VideoCompressPage() {
       if (error?.handled || isSaveCancel(error)) return
       Taro.showToast({ title: error?.userMessage || '保存失败', icon: 'none' })
     } finally {
+      if (copiedPath) cleanupTempOutput(copiedPath)
       setSaving(false)
     }
   }
@@ -442,7 +480,7 @@ export default function VideoCompressPage() {
 
               <MediaResultActions
                 available={Boolean(compressedPath)}
-                busy={saving}
+                busy={saving || compressing || picking}
                 title='压缩视频已生成'
                 desc='视频只在本地处理'
                 onSave={onSave}

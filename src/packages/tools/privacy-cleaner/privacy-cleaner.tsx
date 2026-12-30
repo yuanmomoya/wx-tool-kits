@@ -39,10 +39,12 @@ export default function PrivacyCleanerPage() {
   const [sourceInfo, setSourceInfo] = useState<SourceInfo | null>(null)
   const [scan, setScan] = useState<ImageMetadataScan>(emptyScan)
   const [outputScan, setOutputScan] = useState<ImageMetadataScan>(emptyScan)
+  const [picking, setPicking] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [outputSize, setOutputSize] = useState(0)
+  const busy = picking || scanning || processing || saving
 
   const loadImage = async (filePath: string, knownSize?: number) => {
     setScanning(true)
@@ -67,11 +69,16 @@ export default function PrivacyCleanerPage() {
   }
 
   const onChooseImage = async () => {
-    if (scanning || processing || saving) return
-    const files = await chooseImages({ count: 1, sourceType: ['album'] })
-    const file = files[0]
-    if (!file?.tempFilePath) return
-    await loadImage(file.tempFilePath, file.size)
+    if (busy) return
+    setPicking(true)
+    try {
+      const files = await chooseImages({ count: 1, sourceType: ['album'] })
+      const file = files[0]
+      if (!file?.tempFilePath) return
+      await loadImage(file.tempFilePath, file.size)
+    } finally {
+      setPicking(false)
+    }
   }
 
   const onClean = async () => {
@@ -79,14 +86,16 @@ export default function PrivacyCleanerPage() {
       Taro.showToast({ title: '请先选择图片', icon: 'none' })
       return
     }
-    if (processing) return
+    if (busy) return
     setProcessing(true)
     try {
       const { canvas, ctx } = await getCanvasNode('#privacyCleanerCanvas')
       const image = await loadCanvasImage(canvas, originalPath)
+      const srcWidth = image.width || sourceInfo.width
+      const srcHeight = image.height || sourceInfo.height
       const target = createPrivacyReencodePlan(
-        sourceInfo.width,
-        sourceInfo.height,
+        srcWidth,
+        srcHeight,
         MAX_EXPORT_SIDE,
         scan.format,
       )
@@ -103,8 +112,8 @@ export default function PrivacyCleanerPage() {
         image as any,
         0,
         0,
-        sourceInfo.width,
-        sourceInfo.height,
+        srcWidth,
+        srcHeight,
         0,
         0,
         target.width,
@@ -135,7 +144,7 @@ export default function PrivacyCleanerPage() {
   }
 
   const onSave = async () => {
-    if (!outputPath || saving) return
+    if (!outputPath || busy) return
     setSaving(true)
     try {
       await saveImageToAlbum({
@@ -161,7 +170,6 @@ export default function PrivacyCleanerPage() {
   }))
 
   const hasMetadata = scan.items.length > 0
-  const busy = scanning || processing || saving
 
   return (
     <View className={`shell ${themeClass('privacy-cleaner')}`}>
@@ -298,7 +306,7 @@ export default function PrivacyCleanerPage() {
               </>
               <MediaResultActions
                 available={Boolean(outputPath)}
-                busy={saving}
+                busy={busy}
                 title='干净副本已就绪'
                 desc='保存的是清理后的副本'
                 onSave={onSave}

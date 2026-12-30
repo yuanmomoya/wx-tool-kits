@@ -29,7 +29,8 @@ export function calculatePension(input: PensionInput) {
   if (totalYears <= 0) throw new RangeError('缴费年限必须大于 0')
   const index = Math.max(0.6, Math.min(3, monthlyPayBase > 0 ? monthlyPayBase / estimateBase : (input.contributionIndex ?? 1)))
   const months = input.accountMonths ?? getAccountMonthsByAge(retireAge)
-  const futureMonthlyAccount = (monthlyPayBase > 0 ? monthlyPayBase : estimateBase * index) * 0.08
+  if (!Number.isFinite(months) || months <= 0) throw new RangeError('计发月数无效')
+  const futureMonthlyAccount = estimateBase * index * 0.08
   const futureAccount = accountBalance + futureMonthlyAccount * 12 * futureYears
   const basePension = estimateBase * (1 + index) / 2 * totalYears * 0.01
   const accountPension = futureAccount / months

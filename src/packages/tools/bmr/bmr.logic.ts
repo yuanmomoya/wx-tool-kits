@@ -1,7 +1,15 @@
 export const ACTIVITY_FACTORS = [1.2, 1.375, 1.55, 1.725] as const
 
 export function calculateBmr(gender: 'male' | 'female', age: number, heightCm: number, weightKg: number) {
-  if (!['male', 'female'].includes(gender) || age <= 0 || heightCm <= 0 || weightKg <= 0) {
+  if (
+    !['male', 'female'].includes(gender) ||
+    !Number.isFinite(age) ||
+    !Number.isFinite(heightCm) ||
+    !Number.isFinite(weightKg) ||
+    age <= 0 ||
+    heightCm <= 0 ||
+    weightKg <= 0
+  ) {
     throw new RangeError('基础代谢参数无效')
   }
   const offset = gender === 'male' ? 5 : -161

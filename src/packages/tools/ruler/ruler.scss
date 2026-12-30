@@ -121,7 +121,7 @@
   align-items: stretch;
   justify-content: center;
   width: 58%;
-  min-height: 160px;
+  min-height: 20px;
 }
 
 .line-body {
@@ -229,37 +229,39 @@
 }
 
 .tick {
-  position: relative;
-  width: 100%;
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
 }
 
 .tick-line {
   position: absolute;
   right: 0;
   top: 0;
-  width: 17px;
+  width: 14px;
   height: 1px;
   background: var(--c-99, #86909c);
 }
 
 .tick-middle .tick-line {
-  width: 38px;
+  width: 28px;
   background: var(--c-66, #4e5969);
 }
 
 .tick-major .tick-line {
-  width: 88px;
+  width: 52px;
   background: var(--c-33, #1f2329);
 }
 
 .tick-label {
   position: absolute;
-  right: 112px;
+  right: 60px;
   top: -8px;
   display: flex;
   align-items: baseline;
   justify-content: flex-end;
-  width: 56px;
+  width: 48px;
   color: var(--c-33, #1f2329);
   font-size: 11px;
   font-weight: 700;
@@ -384,6 +386,11 @@
   gap: 10px;
 }
 
+.action-row .calc-btn {
+  flex: 1;
+  height: 44px;
+}
+
 .secondary-btn {
   flex: 1;
   display: flex;
@@ -398,7 +405,7 @@
   font-weight: 700;
 }
 
-@media (max-width: 360px) {
+@media (max-width: 360PX) {
   .standard-row {
     display: block;
   }

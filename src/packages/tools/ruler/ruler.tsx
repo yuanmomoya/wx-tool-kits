@@ -123,9 +123,12 @@ const getWindowSize = () => {
   }
 }
 
+const MIN_CALIBRATION_PX = 20
+const RULER_TRACK_PADDING = 12
+
 const getPanelHeight = (windowHeight: number) => clamp(Math.floor(windowHeight * 0.78), 660, 920)
 
-const getCalibrationMax = (panelHeight: number) => Math.max(360, panelHeight - 80)
+const getCalibrationMax = (panelHeight: number) => Math.max(360, panelHeight - 96)
 
 const getEstimatedPxPerMm = (windowWidth: number) => clamp(windowWidth / 68, 4.2, 6.4)
 
@@ -150,7 +153,7 @@ const readCalibration = (): StoredCalibration | null => {
   try {
     const stored = Taro.getStorageSync(STORAGE_KEY) as StoredCalibration | undefined
 
-    if (stored && Number(stored.pxPerMm) > 0) {
+    if (stored && Number.isFinite(Number(stored.pxPerMm)) && Number(stored.pxPerMm) > 0) {
       return stored
     }
   } catch {
@@ -163,6 +166,8 @@ const readCalibration = (): StoredCalibration | null => {
 export default function RulerPage() {
   const dragStartY = useRef(0)
   const dragStartPx = useRef(0)
+  const manuallyAdjustedRef = useRef(false)
+  const windowWidthRef = useRef(375)
 
   const [standardIndex, setStandardIndex] = useState(DEFAULT_STANDARD_INDEX)
   const [standardName, setStandardName] = useState(standardOptions[DEFAULT_STANDARD_INDEX].name)
@@ -214,29 +219,27 @@ export default function RulerPage() {
 
   const syncCalibrationLine = useCallback(
     (nextPx: number, max = calibrationMax) => {
-      const clamped = clamp(Number(nextPx), 160, max)
+      const clamped = Math.round(clamp(Number(nextPx), MIN_CALIBRATION_PX, max))
       setCalibrationPx(clamped)
       return clamped
     },
     [calibrationMax],
   )
 
-  const rebuildRuler = useCallback(
-    (nextPxPerMm: number, width = windowWidth) => {
-      const safePxPerMm = Number(nextPxPerMm) || getEstimatedPxPerMm(width)
-      const rulerLengthMm = 20 * 10
+  const rebuildRuler = useCallback((nextPxPerMm: number, width = windowWidthRef.current) => {
+    const safePxPerMm = Number(nextPxPerMm) || getEstimatedPxPerMm(width)
+    const rulerLengthMm = 20 * 10
 
-      setPxPerMm(safePxPerMm)
-      setPxPerMmText(formatNumber(safePxPerMm))
-      setTickSize(safePxPerMm)
-      setRulerTicks(buildTicks(rulerLengthMm))
-      setRulerHeight(Math.round(rulerLengthMm * safePxPerMm))
-    },
-    [windowWidth],
-  )
+    setPxPerMm(safePxPerMm)
+    setPxPerMmText(formatNumber(safePxPerMm))
+    setTickSize(safePxPerMm)
+    setRulerTicks(buildTicks(rulerLengthMm))
+    setRulerHeight(Math.round(rulerLengthMm * safePxPerMm) + RULER_TRACK_PADDING * 2)
+  }, [])
 
   const initRuler = useCallback(() => {
     const windowSize = getWindowSize()
+    windowWidthRef.current = windowSize.width
     const nextPanelHeight = getPanelHeight(windowSize.height)
     const nextCalibrationMax = getCalibrationMax(nextPanelHeight)
     const stored = readCalibration()
@@ -251,8 +254,9 @@ export default function RulerPage() {
         : ''
     const nextStandardLength = standard.custom ? getLengthFromInput(nextCustomLengthInput) : standard.length
     const nextPxPerMm = stored ? stored.pxPerMm : getEstimatedPxPerMm(windowSize.width)
-    const nextCalibrationPx = clamp(Math.round(nextPxPerMm * nextStandardLength), 160, nextCalibrationMax)
+    const nextCalibrationPx = Math.round(clamp(nextPxPerMm * nextStandardLength, MIN_CALIBRATION_PX, nextCalibrationMax))
 
+    manuallyAdjustedRef.current = false
     setStandardIndex(nextStandardIndex)
     setStandardName(standard.name)
     setStandardDesc(standard.desc)
@@ -272,11 +276,17 @@ export default function RulerPage() {
         : '当前尺子按常见手机宽度估算，只适合临时参考。',
     )
     setCalibrationTimeText(stored ? `上次校准：${formatDateTime(stored.updatedAt)}` : '')
+    setDimensionWarning(
+      stored && stored.windowWidth && stored.windowWidth !== windowSize.width
+        ? '检测到屏幕宽度与上次校准时不同，建议重新校准一次。'
+        : '',
+    )
     rebuildRuler(nextPxPerMm, windowSize.width)
   }, [getLengthFromInput, rebuildRuler])
 
   const handleResize = useCallback(() => {
     const windowSize = getWindowSize()
+    windowWidthRef.current = windowSize.width
     const nextPanelHeight = getPanelHeight(windowSize.height)
     const nextCalibrationMax = getCalibrationMax(nextPanelHeight)
 
@@ -320,25 +330,30 @@ export default function RulerPage() {
   const onStandardChange = (nextIndex: number) => {
     const standard = standardOptions[nextIndex]
     const nextStandardLength = standard.custom ? getCustomLength() : standard.length
-    const nextCalibrationPx = clamp(Math.round(pxPerMm * nextStandardLength), 160, calibrationMax)
+    const nextCalibrationPx = Math.round(clamp(pxPerMm * nextStandardLength, MIN_CALIBRATION_PX, calibrationMax))
 
+    manuallyAdjustedRef.current = false
     setStandardIndex(nextIndex)
     setStandardName(standard.name)
     setStandardDesc(standard.desc)
     setStandardLength(nextStandardLength)
-    setStandardLengthText(formatNumber(nextStandardLength))
+    setStandardLengthText(standard.custom && !customLengthInput.trim() ? '--' : formatNumber(nextStandardLength))
     setIsCustomStandard(Boolean(standard.custom))
     syncCalibrationLine(nextCalibrationPx)
   }
 
   const onCustomLengthInput = (value: string) => {
-    const nextStandardLength = getLengthFromInput(value)
-    const nextCalibrationPx = clamp(Math.round(pxPerMm * nextStandardLength), 160, calibrationMax)
-
     setCustomLengthInput(value)
-    setStandardLength(nextStandardLength)
-    setStandardLengthText(formatNumber(nextStandardLength))
-    syncCalibrationLine(nextCalibrationPx)
+    const parsed = Number(value)
+    if (value.trim() && Number.isFinite(parsed) && parsed >= 5 && parsed <= 200) {
+      setStandardLength(parsed)
+      setStandardLengthText(formatNumber(parsed))
+      if (!manuallyAdjustedRef.current) {
+        syncCalibrationLine(Math.round(clamp(pxPerMm * parsed, MIN_CALIBRATION_PX, calibrationMax)))
+      }
+      return
+    }
+    setStandardLengthText(value.trim() ? value.trim() : '--')
   }
 
   const onCalibrationTouchStart = (event: ITouchEvent) => {
@@ -353,26 +368,40 @@ export default function RulerPage() {
     const touch = event.touches?.[0]
     if (!touch) return
 
+    manuallyAdjustedRef.current = true
     const currentY = touch.clientY || touch.pageY || 0
     const delta = currentY - dragStartY.current
     updateCalibrationPx(dragStartPx.current + delta)
   }
 
   const onNudgeTap = (delta: number) => {
+    manuallyAdjustedRef.current = true
     updateCalibrationPx(calibrationPx + delta)
   }
 
   const onSaveCalibration = () => {
-    if (!Number.isFinite(Number(standardLength)) || Number(standardLength) <= 0) {
+    let targetLength = Number(standardLength)
+    if (isCustomStandard) {
+      const parsed = Number(customLengthInput)
+      if (!customLengthInput.trim() || !Number.isFinite(parsed) || parsed < 5 || parsed > 200) {
+        Taro.showToast({ title: '请输入 5 到 200 之间的有效长度', icon: 'none' })
+        return
+      }
+      targetLength = parsed
+      setStandardLength(parsed)
+      setStandardLengthText(formatNumber(parsed))
+    }
+
+    if (!Number.isFinite(targetLength) || targetLength <= 0) {
       Taro.showToast({ title: '请输入有效长度', icon: 'none' })
       return
     }
 
-    const nextPxPerMm = Number(calibrationPx) / Number(standardLength)
+    const nextPxPerMm = Number(calibrationPx) / targetLength
     const payload: StoredCalibration = {
       pxPerMm: nextPxPerMm,
       standardId: standardOptions[standardIndex].id,
-      standardLength,
+      standardLength: targetLength,
       customLengthInput,
       calibrationPx,
       windowWidth,
@@ -404,8 +433,9 @@ export default function RulerPage() {
     }
 
     const nextPxPerMm = getEstimatedPxPerMm(windowWidth)
-    const nextCalibrationPx = clamp(Math.round(nextPxPerMm * standardLength), 160, calibrationMax)
+    const nextCalibrationPx = Math.round(clamp(nextPxPerMm * standardLength, MIN_CALIBRATION_PX, calibrationMax))
 
+    manuallyAdjustedRef.current = false
     setPxPerMm(nextPxPerMm)
     syncCalibrationLine(nextCalibrationPx)
     setHasCalibration(false)
@@ -473,7 +503,7 @@ export default function RulerPage() {
                       <View
                         key={item.mm}
                         className={`tick tick-${item.type}`}
-                        style={{ height: `${tickSize}px` }}
+                        style={{ top: `${RULER_TRACK_PADDING + item.mm * tickSize}px` }}
                       >
                         <View className='tick-line' />
                         {item.label ? (

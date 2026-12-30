@@ -18,6 +18,30 @@ describe('打牌记账', () => {
   it('读写历史存储并兼容损坏数据', () => { expect(readSessions()).toEqual([]); writeSessions([{ id: 's' }]); expect(readSessions()).toEqual([{ id: 's' }]); vi.mocked(Taro.getStorageSync).mockReturnValueOnce({ broken: true }); expect(readSessions()).toEqual([]); vi.mocked(Taro.getStorageSync).mockReturnValueOnce(null); expect(loadStoredDraft()).toMatchObject({ players: [], records: [] }) })
 })
 
+it('多人多债务结算时正确扣减债权人余额，不会重复多付或漏付', () => {
+  const fourPlayers: Player[] = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+    { id: 'c', name: 'C' },
+    { id: 'd', name: 'D' },
+  ]
+  const summary = buildSummary(fourPlayers, [
+    record('1', 'a', 'c', 20),
+    record('2', 'b', 'c', 5),
+    record('3', 'b', 'd', 15),
+  ])
+  const received = new Map<string, number>()
+  const paid = new Map<string, number>()
+  for (const transfer of summary.transfers) {
+    paid.set(transfer.fromName, (paid.get(transfer.fromName) || 0) + transfer.amount)
+    received.set(transfer.toName, (received.get(transfer.toName) || 0) + transfer.amount)
+  }
+  expect(paid.get('A')).toBeCloseTo(20, 2)
+  expect(paid.get('B')).toBeCloseTo(20, 2)
+  expect(received.get('C')).toBeCloseTo(25, 2)
+  expect(received.get('D')).toBeCloseTo(15, 2)
+})
+
 it('金额必须能精确到分，不能把不足一分的金额记作零元', () => {
   expect(parseRecordAmount('0.01')).toBe(0.01)
   expect(parseRecordAmount('.5')).toBe(0.5)

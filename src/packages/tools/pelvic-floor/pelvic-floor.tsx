@@ -156,11 +156,29 @@ export default function PelvicFloorPage() {
     timersRef.current = []
   }
 
-  const stopAudio = () => {
+  const destroyAudio = () => {
+    const audio = audioRef.current
+    audioRef.current = null
+    if (!audio) return
     try {
-      audioRef.current?.stop()
+      audio.stop()
     } catch {
-      audioRef.current = null
+      // ignore stop error during teardown
+    }
+    try {
+      audio.destroy()
+    } catch {
+      // ignore destroy error during teardown
+    }
+  }
+
+  const stopAudio = () => {
+    const audio = audioRef.current
+    if (!audio) return
+    try {
+      audio.stop()
+    } catch {
+      destroyAudio()
     }
   }
 
@@ -173,7 +191,7 @@ export default function PelvicFloorPage() {
       player.src = src
       player.play()
     } catch {
-      audioRef.current = null
+      destroyAudio()
     }
   }
 
@@ -217,9 +235,14 @@ export default function PelvicFloorPage() {
     if (screenRef.current !== 'training') return
     clearTimers()
     stopAudio()
-    const elapsed = Math.min(Math.max(0, Date.now() - originRef.current), SESSION_MS)
+    const elapsed = Math.min(Math.max(0, Date.now() - originRef.current), sessionRef.current.totalMs)
     elapsedRef.current = elapsed
     setElapsedMs(elapsed)
+    if (elapsed >= sessionRef.current.totalMs) {
+      screenRef.current = 'done'
+      setScreen('done')
+      return
+    }
     screenRef.current = 'paused'
     setScreen('paused')
   }
@@ -279,12 +302,7 @@ export default function PelvicFloorPage() {
   useEffect(
     () => () => {
       clearTimers()
-      stopAudio()
-      try {
-        audioRef.current?.destroy()
-      } catch {
-        audioRef.current = null
-      }
+      destroyAudio()
     },
     [],
   )

@@ -18,7 +18,7 @@ export default function ComingSoonPage() {
       <View className='kit-card'>
         <Text className='kit-title'>{toolTitle(router.params.title)}暂不可用</Text>
         <Text className='unavailable-note'>可以按名称或用途搜索其他工具。</Text>
-        <Action onClick={() => Taro.navigateTo({ url: '/pages/search/search?focus=1' })}>
+        <Action onClick={() => Taro.redirectTo({ url: '/pages/search/search?focus=1' })}>
           查找其他工具
         </Action>
       </View>

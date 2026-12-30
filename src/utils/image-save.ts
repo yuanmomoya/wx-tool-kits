@@ -32,7 +32,8 @@ const isPrivacyUnauthorizedError = (error: unknown) => {
   const errMsg = getErrMsg(error).toLowerCase()
   return (
     errMsg.includes('privacy permission is not authorized') ||
-    errMsg.includes('require privacy authorize')
+    errMsg.includes('require privacy authorize') ||
+    errMsg.includes('requireprivacyauthorize')
   )
 }
 
@@ -171,7 +172,11 @@ export const saveImageToAlbum = ({
     .catch((error: SaveError) => {
       if (error?.handled) return Promise.reject(error)
 
-      if (isAlbumPermissionError(error)) {
+      if (
+        !isPrivacyBannedError(error) &&
+        !isPrivacyUnauthorizedError(error) &&
+        isAlbumPermissionError(error)
+      ) {
         return showAlbumPermissionModal(text).then(() => Promise.reject({ handled: true }))
       }
 
@@ -203,7 +208,11 @@ export const saveVideoToAlbum = ({
     .catch((error: SaveError) => {
       if (error?.handled) return Promise.reject(error)
 
-      if (isAlbumPermissionError(error)) {
+      if (
+        !isPrivacyBannedError(error) &&
+        !isPrivacyUnauthorizedError(error) &&
+        isAlbumPermissionError(error)
+      ) {
         return showAlbumPermissionModal(text).then(() => Promise.reject({ handled: true }))
       }
 

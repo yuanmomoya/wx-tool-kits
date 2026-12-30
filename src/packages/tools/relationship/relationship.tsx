@@ -275,11 +275,11 @@ const relationTitleMap: Record<string, { title: string; note?: string }> = {
   dsd: { title: '外曾孙女' },
   dds: { title: '外曾孙' },
   ddd: { title: '外曾孙女' },
-  wmoss: {
+  wmosss: {
     title: '表侄（妻表侄）',
     note: '随爱人一方通常称作“表侄”，书面上也会称“妻姨侄男”。',
   },
-  wmlss: {
+  wmlsss: {
     title: '表侄（妻表侄）',
     note: '随爱人一方通常称作“表侄”，书面上也会称“妻姨侄男”。',
   },
@@ -291,11 +291,11 @@ const relationTitleMap: Record<string, { title: string; note?: string }> = {
     title: '表侄（妻表侄）',
     note: '“姨妈的老公的儿子”与“姨妈的儿子”指向同一支亲属时，常用称呼相同。',
   },
-  hmoss: {
+  hmosss: {
     title: '表侄（夫表侄）',
     note: '随爱人一方通常称作“表侄”，书面上也会称“夫姨侄男”。',
   },
-  hmlss: {
+  hmlsss: {
     title: '表侄（夫表侄）',
     note: '随爱人一方通常称作“表侄”，书面上也会称“夫姨侄男”。',
   },
@@ -526,7 +526,10 @@ export default function RelationshipPage() {
       return
     }
 
-    const resolved = relationTitleMap[parsed.relationPath]
+    const incompatibleSpouse =
+      (gender === 'male' && parsed.relationPath.startsWith('h')) ||
+      (gender === 'female' && parsed.relationPath.startsWith('w'))
+    const resolved = incompatibleSpouse ? undefined : relationTitleMap[parsed.relationPath]
     const fallbackTitles = resolved ? [] : resolveFallbackTitles(parsed.relationSteps, gender)
     const hasMultipleTitles = fallbackTitles.length > 1
 
@@ -552,6 +555,16 @@ export default function RelationshipPage() {
   const onGenderSelect = (gender: SelfGender) => {
     if (gender === selfGender) return
     setSelfGender(gender)
+    const parsed = relationInput ? parseRelation(relationInput) : null
+    if (
+      parsed &&
+      !('error' in parsed) &&
+      ((gender === 'male' && parsed.relationPath.startsWith('h')) ||
+        (gender === 'female' && parsed.relationPath.startsWith('w')))
+    ) {
+      setDraftState('', getEmptyResult())
+      return
+    }
     setResult(getEmptyResult())
     if (relationInput) onCalculate(true, relationInput, gender)
   }

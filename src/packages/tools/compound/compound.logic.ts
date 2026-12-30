@@ -1,5 +1,9 @@
 export function calculateCompound(principal: number, monthlyContribution: number, annualRate: number, years: number) {
-  if ([principal, monthlyContribution, years].some((value) => !Number.isFinite(value) || value < 0) || annualRate < -100) {
+  if (
+    [principal, monthlyContribution, years].some((value) => !Number.isFinite(value) || value < 0) ||
+    !Number.isFinite(annualRate) ||
+    annualRate < -100
+  ) {
     throw new RangeError('复利参数无效')
   }
   const months = Math.round(years * 12)

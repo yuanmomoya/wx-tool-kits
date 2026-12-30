@@ -17,7 +17,9 @@ export function formatDuration(ms: number): string {
 
 /** 从文件名猜测扩展格式大写标签 */
 export function guessFormat(name: string): string {
-  const ext = name.split('.').pop()?.toLowerCase() || ''
+  const dot = name.lastIndexOf('.')
+  if (dot < 0 || dot === name.length - 1) return '未知'
+  const ext = name.slice(dot + 1).toLowerCase()
   if (ext === 'jpeg' || ext === 'jfif') return 'JPG'
   return ext ? ext.toUpperCase() : '未知'
 }

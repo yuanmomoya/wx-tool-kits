@@ -29,6 +29,26 @@ describe('图片压缩', () => {
   it('二分搜索质量、支持取消与编码失败', async () => { const encode = vi.fn(async (quality: number) => Math.round(quality * 1000)); const result = await searchQuality(500, encode); expect(result.bytes).toBeCloseTo(500, -1); await expect(searchQuality(500, encode, () => true)).rejects.toThrow('CANCELLED'); await expect(searchQuality(500, async () => { throw new Error('export failed') })).rejects.toThrow('export failed'); expect(() => assertNotCancelled({ cancelled: true })).toThrow(CompressCancelledError) })
   it('模拟 Canvas 完成质量模式并记录超大图、PNG 提示和进度', async () => { vi.useRealTimers(); const { canvas, ctx } = installCanvas(() => 990); const progress = vi.fn(); const result = await localCompress({ path: 'source.png', name: 'source.png', size: 1000, format: 'png' }, { ...DEFAULT_PARAMS, mode: 'quality', output_format: 'png', quality: 70 }, { onProgress: progress }); expect(result.output.width).toBe(4096); expect(result.output.height).toBe(2048); expect(result.output.format).toBe('PNG'); expect(result.warnings).toHaveLength(2); expect(progress).toHaveBeenLastCalledWith(100, expect.any(String)); expect(canvas.width).toBe(4096); expect(ctx.drawImage).toHaveBeenCalled(); expect(ctx.fillRect).not.toHaveBeenCalled() })
   it('目标体积模式执行质量搜索并在必要时缩小尺寸', async () => { vi.useRealTimers(); installCanvas((quality) => Math.round(quality * 1_000_000)); const reached = await localCompress({ path: 'a.jpg', name: 'a.jpg', size: 2_000_000, format: 'jpg' }, { ...DEFAULT_PARAMS, target_size_value: 500, target_size_unit: 'KB' }); expect(reached.reached_target).toBe(true); expect(reached.output.size_bytes).toBeLessThan(550_000); installCanvas((_quality, width) => width * 500); const missed = await localCompress({ path: 'a.jpg', name: 'a', size: 3_000_000, format: 'jpg' }, { ...DEFAULT_PARAMS, target_size_value: 10, target_size_unit: 'KB' }); expect(missed.reached_target).toBe(false); expect(missed.message).toBeTruthy(); expect(missed.output.width).toBeLessThan(4096) })
+  it('目标体积模式优先保留达标候选且 PNG 不重复尝试无意义质量二分', async () => {
+    vi.useRealTimers()
+    installCanvas((quality) => (quality > 0.5 ? 212 * 1024 : 180 * 1024))
+    const jpg = await localCompress(
+      { path: 'a.jpg', name: 'a.jpg', size: 1_000_000, format: 'jpg' },
+      { ...DEFAULT_PARAMS, target_size_value: 200, target_size_unit: 'KB' },
+    )
+    expect(jpg.reached_target).toBe(true)
+    expect(jpg.output.size_bytes).toBeLessThanOrEqual(200 * 1024)
+    expect(jpg.output.width).toBe(4096)
+
+    installCanvas(() => 150 * 1024)
+    vi.mocked(Taro.canvasToTempFilePath).mockClear()
+    const png = await localCompress(
+      { path: 'a.png', name: 'a.png', size: 1_000_000, format: 'png' },
+      { ...DEFAULT_PARAMS, output_format: 'png', target_size_value: 200, target_size_unit: 'KB' },
+    )
+    expect(png.reached_target).toBe(true)
+    expect(Taro.canvasToTempFilePath).toHaveBeenCalledTimes(1)
+  })
   it('模拟取消、图片信息、Canvas、图片加载和平台导出失败', async () => { vi.useRealTimers(); await expect(localCompress({ path: 'x', name: 'x.bmp', size: 1, format: 'bmp' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS, { signal: { cancelled: true } })).rejects.toBeInstanceOf(CompressCancelledError); vi.mocked(Taro.getImageInfo).mockRejectedValueOnce(new Error('bad info')); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); vi.mocked(Taro.createSelectorQuery).mockReturnValueOnce({ select: () => ({ fields: () => ({ exec: (callback: any) => callback([]) }) }) } as any); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, width: 10, height: 10, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100, false); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, DEFAULT_PARAMS)).rejects.toBeInstanceOf(LocalCompressError); installCanvas(() => 100); vi.mocked(Taro.canvasToTempFilePath).mockRejectedValueOnce(new Error('export failed')); await expect(localCompress({ path: 'x', name: 'x.jpg', size: 1, format: 'jpg' }, { ...DEFAULT_PARAMS, mode: 'quality' })).rejects.toThrow('export failed') })
 })
 

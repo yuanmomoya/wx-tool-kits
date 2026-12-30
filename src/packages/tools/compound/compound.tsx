@@ -26,7 +26,9 @@ const defaultResult = {
 
 function formatMoney(value: number) {
   const fixed = Number(value || 0).toFixed(2)
-  return `${fixed.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} 元`
+  if (fixed.includes('e') || fixed.includes('E')) return `${fixed} 元`
+  const [integer, decimal] = fixed.split('.')
+  return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimal} 元`
 }
 
 function trimZero(value: number) {
@@ -94,11 +96,11 @@ export default function CompoundPage() {
       Taro.showToast({ title: '金额看起来有点大，检查一下', icon: 'none' })
       return
     }
-    if (Number.isNaN(annualRate) || annualRate < 0 || annualRate > 100) {
+    if (!annualRateValue.trim() || !Number.isFinite(annualRate) || annualRate < 0 || annualRate > 100) {
       Taro.showToast({ title: '年化收益率建议填 0 到 100', icon: 'none' })
       return
     }
-    if (Number.isNaN(years) || years < 0.5 || years > 80) {
+    if (!yearsValue.trim() || !Number.isFinite(years) || years < 0.5 || years > 80) {
       Taro.showToast({ title: '投资年限建议填 0.5 到 80 年', icon: 'none' })
       return
     }

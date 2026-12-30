@@ -12,7 +12,10 @@ export function relationPath(tokens: string[]) {
 
 export function resolveRelation(tokens: string[], gender: SelfGender, fallback?: (path: string, gender: SelfGender) => string[]) {
   const path = relationPath(tokens)
-  const direct = TITLES[path]
+  const incompatibleSpouse =
+    (gender === 'male' && path.startsWith('h')) ||
+    (gender === 'female' && path.startsWith('w'))
+  const direct = incompatibleSpouse ? undefined : TITLES[path]
   if (direct) return direct
   const result = fallback?.(path, gender).filter(Boolean)
   return result?.[0] || '暂未识别'

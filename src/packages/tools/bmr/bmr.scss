@@ -87,11 +87,13 @@
 }
 
 .goal-label {
+  display: block;
   color: var(--c-99, #86909c);
   font-size: 11px;
 }
 
 .goal-value {
+  display: block;
   margin-top: 4px;
   color: var(--c-33, #1f2329);
   font-size: 16px;
@@ -99,6 +101,7 @@
 }
 
 .goal-unit {
+  display: block;
   margin-top: 2px;
   color: var(--c-99, #86909c);
   font-size: 11px;

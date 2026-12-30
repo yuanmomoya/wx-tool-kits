@@ -38,8 +38,10 @@ export default function ImageWatermarkPage() {
   const [originalDimensions, setOriginalDimensions] = useState('--')
   const [outputDimensions, setOutputDimensions] = useState('--')
   const [imageInfo, setImageInfo] = useState<ImageInfo | null>(null)
+  const [picking, setPicking] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const busy = picking || processing || saving
 
   const loadImage = async (filePath: string, knownSize?: number) => {
     try {
@@ -58,11 +60,16 @@ export default function ImageWatermarkPage() {
   }
 
   const onChooseImage = async () => {
-    if (processing || saving) return
-    const files = await chooseImages()
-    const file = files[0]
-    if (!file?.tempFilePath) return
-    await loadImage(file.tempFilePath, file.size)
+    if (busy) return
+    setPicking(true)
+    try {
+      const files = await chooseImages()
+      const file = files[0]
+      if (!file?.tempFilePath) return
+      await loadImage(file.tempFilePath, file.size)
+    } finally {
+      setPicking(false)
+    }
   }
 
   const getTargetSize = (info: ImageInfo) => {
@@ -85,8 +92,6 @@ export default function ImageWatermarkPage() {
     const fontSize = Math.max(24, Math.round(Math.min(target.width, target.height) * 0.045))
     const lineHeight = Math.round(fontSize * 1.35)
     const blockHeight = lineHeight * lines.length
-    const stepX = Math.max(260, Math.round(target.width * 0.42))
-    const stepY = Math.max(190, Math.round(target.height * 0.24))
 
     ctx.save()
     ctx.globalAlpha = opacity
@@ -94,6 +99,14 @@ export default function ImageWatermarkPage() {
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = `500 ${fontSize}px sans-serif`
+
+    const maxLineWidth = Math.max(
+      0,
+      ...lines.map((line) => (typeof ctx.measureText === 'function' ? ctx.measureText(line).width : line.length * fontSize)),
+    )
+    const stepX = Math.max(260, Math.round(target.width * 0.42), Math.ceil(maxLineWidth + fontSize * 2))
+    const stepY = Math.max(190, Math.round(target.height * 0.24), Math.ceil(blockHeight + fontSize * 2))
+
     ctx.rotate(-Math.PI / 6)
 
     const diagonal = Math.ceil(Math.sqrt(target.width * target.width + target.height * target.height))
@@ -121,13 +134,15 @@ export default function ImageWatermarkPage() {
       return
     }
 
-    if (processing || saving) return
+    if (busy) return
     setProcessing(true)
 
     try {
       const { canvas, ctx } = await getCanvasNode('#watermarkCanvas')
       const image = await loadCanvasImage(canvas, originalPath)
-      const target = getTargetSize(imageInfo)
+      const srcWidth = image.width || imageInfo.width
+      const srcHeight = image.height || imageInfo.height
+      const target = getTargetSize({ width: srcWidth, height: srcHeight, size: imageInfo.size })
       const opacity = opacityOptions.find((item) => item.id === opacityId)?.value || opacityOptions[1].value
 
       canvas.width = target.width
@@ -139,8 +154,8 @@ export default function ImageWatermarkPage() {
         image as any,
         0,
         0,
-        imageInfo.width,
-        imageInfo.height,
+        srcWidth,
+        srcHeight,
         0,
         0,
         target.width,
@@ -170,7 +185,7 @@ export default function ImageWatermarkPage() {
       Taro.showToast({ title: '请先生成图片', icon: 'none' })
       return
     }
-    if (saving) return
+    if (busy) return
     setSaving(true)
     try {
       await saveImageToAlbum({
@@ -244,13 +259,14 @@ export default function ImageWatermarkPage() {
               <Text className='card__subtitle'>斜向重复覆盖</Text>
             </View>
             <Textarea
-              disabled={processing}
+              disabled={busy}
               className='field-textarea'
               value={watermarkText}
               maxlength={48}
               autoHeight
               placeholder='请输入水印文字，最多 3 行'
               onInput={(e) => {
+                if (busy) return
                 setWatermarkText(e.detail.value)
                 setOutputPath('')
               }}
@@ -313,7 +329,7 @@ export default function ImageWatermarkPage() {
               />
               <MediaResultActions
                 available={Boolean(outputPath)}
-                busy={saving}
+                busy={busy}
                 title='水印图片已生成'
                 desc='水印图片在本地生成'
                 onSave={onSave}

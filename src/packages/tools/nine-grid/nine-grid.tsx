@@ -82,9 +82,11 @@ export default function NineGridPage() {
   const [generatedTileSize, setGeneratedTileSize] = useState('--')
   const [imageInfo, setImageInfo] = useState<ImageInfo | null>(null)
   const [tiles, setTiles] = useState<Tile[]>([])
+  const [picking, setPicking] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
   const [saveProgressText, setSaveProgressText] = useState('')
+  const busy = picking || generating || saving
 
   const cropOptions = useMemo(() => createCropOptions(imageInfo), [imageInfo])
   const cropPreviewStyle = useMemo(() => getPreviewStyle(imageInfo, cropMode), [imageInfo, cropMode])
@@ -113,11 +115,16 @@ export default function NineGridPage() {
   }
 
   const onChooseImage = async () => {
-    if (generating || saving) return
-    const files = await chooseImages()
-    const file = files[0]
-    if (!file?.tempFilePath) return
-    await loadImage(file.tempFilePath, file.size)
+    if (busy) return
+    setPicking(true)
+    try {
+      const files = await chooseImages()
+      const file = files[0]
+      if (!file?.tempFilePath) return
+      await loadImage(file.tempFilePath, file.size)
+    } finally {
+      setPicking(false)
+    }
   }
 
   const onGenerate = async () => {
@@ -125,14 +132,19 @@ export default function NineGridPage() {
       Taro.showToast({ title: '请先选择图片', icon: 'none' })
       return
     }
-    if (generating || saving) return
+    if (busy) return
     setGenerating(true)
 
     try {
-      const cropRect = getCropRect(imageInfo, cropMode)
-      const tileSize = Math.max(300, Math.floor(Math.min(cropRect.size, MAX_EXPORT_SIZE) / 3))
       const { canvas, ctx } = await getCanvasNode('#splitCanvas')
       const image = await loadCanvasImage(canvas, originalPath)
+      const effectiveInfo = {
+        width: image.width || imageInfo.width,
+        height: image.height || imageInfo.height,
+        size: imageInfo.size,
+      }
+      const cropRect = getCropRect(effectiveInfo, cropMode)
+      const tileSize = Math.max(300, Math.floor(Math.min(cropRect.size, MAX_EXPORT_SIZE) / 3))
       const nextTiles: Tile[] = []
 
       for (let index = 0; index < 9; index += 1) {
@@ -193,7 +205,7 @@ export default function NineGridPage() {
       Taro.showToast({ title: '请先生成切图', icon: 'none' })
       return
     }
-    if (saving) return
+    if (busy) return
 
     setSaving(true)
     setSaveProgressText(`1/${tiles.length}`)
@@ -218,7 +230,9 @@ export default function NineGridPage() {
       const failedIndex = typeof payload?.index === 'number' ? payload.index + 1 : 0
       if (isSaveCancel(error)) return
       Taro.showToast({
-        title: error?.userMessage || (failedIndex ? `第 ${failedIndex} 张保存失败` : '保存失败'),
+        title: failedIndex
+          ? `第 ${failedIndex} 张保存失败：${error?.userMessage || '请重试'}`
+          : error?.userMessage || '保存失败',
         icon: 'none',
       })
     } finally {
@@ -349,7 +363,7 @@ export default function NineGridPage() {
 
               <MediaResultActions
                 available={Boolean(tiles.length)}
-                busy={saving}
+                busy={busy}
                 title={saving ? `保存中 ${saveProgressText}` : '9 张切图已生成'}
                 desc='可按 1-9 顺序一次保存到相册'
                 onSave={onSaveAll}

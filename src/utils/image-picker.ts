@@ -39,7 +39,8 @@ const getChooseImageErrorMessage = (error: unknown) => {
 
   if (
     errMsg.includes('privacy permission is not authorized') ||
-    errMsg.includes('require privacy authorize')
+    errMsg.includes('require privacy authorize') ||
+    errMsg.includes('requireprivacyauthorize')
   ) {
     return '请先同意小程序隐私保护指引'
   }

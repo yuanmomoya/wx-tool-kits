@@ -124,6 +124,7 @@
 .field-label,
 .section-label,
 .detail-title {
+  display: block;
   color: #7c7397;
   font-size: 23rpx;
   font-weight: 600;
@@ -533,7 +534,7 @@
   margin-top: 10rpx;
 }
 
-@media (max-width: 360px) {
+@media (max-width: 360PX) {
   .page {
     padding-left: 22rpx;
     padding-right: 22rpx;

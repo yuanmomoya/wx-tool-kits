@@ -8,7 +8,9 @@ export interface PriceItem { id: string; price: number; amount: number; unit: st
 
 export function normalizePrice(item: PriceItem, mode: keyof typeof FACTORS) {
   const factor = (FACTORS[mode] as Record<string, number>)[item.unit]
-  if (item.price < 0 || item.amount <= 0 || !factor) throw new RangeError('比价规格无效')
+  if (!Number.isFinite(item.price) || !Number.isFinite(item.amount) || item.price < 0 || item.amount <= 0 || !factor) {
+    throw new RangeError('比价规格无效')
+  }
   return { ...item, baseAmount: item.amount * factor, unitPrice: item.price / (item.amount * factor) }
 }
 

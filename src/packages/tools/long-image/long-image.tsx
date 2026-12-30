@@ -39,6 +39,7 @@ export default function LongImagePage() {
   const [outputSize, setOutputSize] = useState('--')
   const [outputDimensions, setOutputDimensions] = useState('--')
   const [resultNote, setResultNote] = useState('等待生成')
+  const [picking, setPicking] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -57,19 +58,20 @@ export default function LongImagePage() {
   }
 
   const onChooseImages = async () => {
-    if (generating || saving) return
+    if (picking || generating || saving) return
     const remainCount = MAX_IMAGE_COUNT - images.length
     if (remainCount <= 0) {
       Taro.showToast({ title: `最多选择 ${MAX_IMAGE_COUNT} 张`, icon: 'none' })
       return
     }
 
-    const files = await chooseImages({ count: Math.min(remainCount, 9) })
-    if (!files.length) return
-
+    setPicking(true)
     try {
+      const files = await chooseImages({ count: Math.min(remainCount, 9) })
+      if (!files.length) return
+
       const items = await Promise.all(files.map((file) => loadImage(file.tempFilePath, file.size)))
-      const next = images.concat(items)
+      const next = images.concat(items).slice(0, MAX_IMAGE_COUNT)
       setImages(next)
       setOutputPath('')
       setOutputSize('--')
@@ -77,11 +79,13 @@ export default function LongImagePage() {
       setResultNote(next.length >= 2 ? '可生成长图' : '至少需要 2 张图片')
     } catch {
       Taro.showToast({ title: '读取图片失败', icon: 'none' })
+    } finally {
+      setPicking(false)
     }
   }
 
   const moveImage = (index: number, offset: number) => {
-    if (generating || saving) return
+    if (picking || generating || saving) return
     const to = index + offset
     if (index < 0 || to < 0 || index >= images.length || to >= images.length) return
     const next = images.slice()
@@ -93,7 +97,7 @@ export default function LongImagePage() {
   }
 
   const onRemoveImage = (index: number) => {
-    if (generating || saving) return
+    if (picking || generating || saving) return
     const next = images.filter((_, i) => i !== index)
     setImages(next)
     setOutputPath('')
@@ -103,7 +107,7 @@ export default function LongImagePage() {
   }
 
   const onClearImages = () => {
-    if (generating || saving) return
+    if (picking || generating || saving) return
     setImages([])
     setOutputPath('')
     setOutputSize('--')
@@ -158,12 +162,14 @@ export default function LongImagePage() {
 
       for (const item of plan.items) {
         const image = await loadCanvasImage(canvas, item.image.path)
+        const srcW = image.width || item.image.width
+        const srcH = image.height || item.sourceHeight
         ctx.drawImage(
           image as any,
           0,
           item.sourceY,
-          item.image.width,
-          item.sourceHeight,
+          srcW,
+          srcH,
           0,
           item.drawY,
           canvas.width,
@@ -195,7 +201,7 @@ export default function LongImagePage() {
       Taro.showToast({ title: '请先生成长图', icon: 'none' })
       return
     }
-    if (saving) return
+    if (picking || generating || saving) return
     setSaving(true)
     try {
       await saveImageToAlbum({
@@ -331,7 +337,7 @@ export default function LongImagePage() {
               />
               <MediaResultActions
                 available={Boolean(outputPath)}
-                busy={saving}
+                busy={saving || generating || picking}
                 title='长图已生成'
                 desc='点按缩略图查看完整长图'
                 onSave={onSave}

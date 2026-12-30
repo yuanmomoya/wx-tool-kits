@@ -408,5 +408,9 @@ export function readSoundEnabled() {
 }
 
 export function writeSoundEnabled(enabled: boolean) {
-  Taro.setStorageSync(SOUND_KEY, enabled ? '1' : '0')
+  try {
+    Taro.setStorageSync(SOUND_KEY, enabled ? '1' : '0')
+  } catch {
+    // ignore storage write errors
+  }
 }

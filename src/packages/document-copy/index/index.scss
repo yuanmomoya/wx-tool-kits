@@ -59,6 +59,10 @@
   opacity: 0.35;
 }
 
+.block {
+  margin-top: 14px;
+}
+
 .fit-setting {
   margin-top: 0;
   margin-bottom: 12px;
@@ -154,7 +158,7 @@
 .field-input {
   width: 100%;
   margin-top: 8px;
-  padding: 10px 12px;
+  padding: 0 12px;
   border: 1px solid var(--input-border, #dfe3e8);
   border-radius: var(--radius-control, 8px);
   background: #fff;

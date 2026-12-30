@@ -229,11 +229,12 @@ export function panCrop(
   slotWidth: number,
   slotHeight: number,
 ): CropState {
+  const base = normalizeCropForSlot(crop, sourceWidth, sourceHeight, slotWidth, slotHeight)
   const next = normalizeCropForSlot(
     createDefaultCrop({
-      ...crop,
-      offsetX: crop.offsetX + deltaX / slotWidth,
-      offsetY: crop.offsetY + deltaY / slotHeight,
+      ...base,
+      offsetX: base.offsetX + deltaX / slotWidth,
+      offsetY: base.offsetY + deltaY / slotHeight,
     }),
     sourceWidth,
     sourceHeight,

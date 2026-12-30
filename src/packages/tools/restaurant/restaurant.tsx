@@ -78,8 +78,8 @@ export default function RestaurantPage() {
   const getComplementRate = (value: string) => {
     if (value === '') return ''
     const rate = Number(value)
-    if (Number.isNaN(rate)) return ''
-    return String(Math.max(0, 100 - rate))
+    if (!Number.isFinite(rate)) return ''
+    return String(Number(Math.max(0, 100 - rate).toFixed(4)))
   }
 
   const getHealthLabel = (profitRate: number) => {

@@ -63,9 +63,13 @@ async function drawQrMatrix(
   ctx.fillStyle = '#142a25'
 
   for (let row = 0; row < count; row += 1) {
+    const y0 = Math.floor(offset + row * cell)
+    const y1 = Math.floor(offset + (row + 1) * cell)
     for (let col = 0; col < count; col += 1) {
       if (modules.get(row, col)) {
-        ctx.fillRect(offset + col * cell, offset + row * cell, Math.ceil(cell), Math.ceil(cell))
+        const x0 = Math.floor(offset + col * cell)
+        const x1 = Math.floor(offset + (col + 1) * cell)
+        ctx.fillRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0))
       }
     }
   }
@@ -77,7 +81,14 @@ async function drawQrMatrix(
     const pad = 6
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(logoX - pad, logoY - pad, LOGO_SIZE + pad * 2, LOGO_SIZE + pad * 2)
-    ctx.drawImage(logo as any, logoX, logoY, LOGO_SIZE, LOGO_SIZE)
+    if (logo.width > 0 && logo.height > 0) {
+      const side = Math.min(logo.width, logo.height)
+      const sx = (logo.width - side) / 2
+      const sy = (logo.height - side) / 2
+      ctx.drawImage(logo as any, sx, sy, side, side, logoX, logoY, LOGO_SIZE, LOGO_SIZE)
+    } else {
+      ctx.drawImage(logo as any, logoX, logoY, LOGO_SIZE, LOGO_SIZE)
+    }
   }
 }
 
@@ -87,20 +98,26 @@ export default function QrcodePage() {
   const [logoPath, setLogoPath] = useState('')
   const [previewPath, setPreviewPath] = useState('')
   const [hasGenerated, setHasGenerated] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const canGenerate = inputValue.trim().length > 0
 
   const onChooseLogo = async () => {
-    if (generating || saving) return
-    const files = await chooseImages({ sizeType: ['compressed'] })
-    const file = files[0]
-    if (!file?.tempFilePath) return
-    setLogoPath(file.tempFilePath)
-    if (hasGenerated) {
-      setHasGenerated(false)
-      setPreviewPath('')
+    if (picking || generating || saving) return
+    setPicking(true)
+    try {
+      const files = await chooseImages({ sizeType: ['compressed'] })
+      const file = files[0]
+      if (!file?.tempFilePath) return
+      setLogoPath(file.tempFilePath)
+      if (hasGenerated) {
+        setHasGenerated(false)
+        setPreviewPath('')
+      }
+    } finally {
+      setPicking(false)
     }
   }
 
@@ -110,7 +127,7 @@ export default function QrcodePage() {
       Taro.showToast({ title: '请先填写内容', icon: 'none' })
       return
     }
-    if (generating || saving) return
+    if (picking || generating || saving) return
 
     setGenerating(true)
     try {
@@ -164,7 +181,7 @@ export default function QrcodePage() {
       Taro.showToast({ title: '请先生成二维码', icon: 'none' })
       return
     }
-    if (saving) return
+    if (picking || generating || saving) return
     setSaving(true)
 
     try {
@@ -290,7 +307,7 @@ export default function QrcodePage() {
 
               <MediaResultActions
                 available={hasGenerated && Boolean(previewPath)}
-                busy={saving}
+                busy={saving || generating || picking}
                 title='二维码图片已生成'
                 desc='建议扫码测试后再保存'
                 onSave={onSave}

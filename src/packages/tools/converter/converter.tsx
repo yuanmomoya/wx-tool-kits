@@ -38,7 +38,7 @@ const unitGroups: Record<
       { label: '平方米', symbol: 'm²', factor: 1 },
       { label: '平方厘米', symbol: 'cm²', factor: 0.0001 },
       { label: '平方千米', symbol: 'km²', factor: 1000000 },
-      { label: '亩', symbol: '亩', factor: 666.6666667 },
+      { label: '亩', symbol: '亩', factor: 2000 / 3 },
       { label: '公顷', symbol: 'ha', factor: 10000 },
       { label: '平方英尺', symbol: 'ft²', factor: 0.09290304 },
     ],
@@ -72,9 +72,9 @@ const unitGroups: Record<
       { label: '毫升', symbol: 'ml', factor: 0.001 },
       { label: '升', symbol: 'L', factor: 1 },
       { label: '立方米', symbol: 'm³', factor: 1000 },
-      { label: '茶匙', symbol: 'tsp', factor: 0.00492892 },
-      { label: '汤匙', symbol: 'tbsp', factor: 0.0147868 },
-      { label: '液量盎司', symbol: 'fl oz', factor: 0.0295735 },
+      { label: '茶匙', symbol: 'tsp', factor: 3.785411784 / 768 },
+      { label: '汤匙', symbol: 'tbsp', factor: 3.785411784 / 256 },
+      { label: '液量盎司', symbol: 'fl oz', factor: 3.785411784 / 128 },
     ],
     commonRows: [
       { label: '1 升', value: '1000 毫升' },
@@ -194,7 +194,12 @@ export default function ConverterPage() {
   }
 
   const applyCategory = (value: string) => {
-    const state = getCategoryState(value, fromValue)
+    const parsed = Number(fromValue)
+    const nextFromValue =
+      value !== 'temperature' && (!fromValue.trim() || !Number.isFinite(parsed) || parsed < 0)
+        ? ''
+        : fromValue
+    const state = getCategoryState(value, nextFromValue)
     setActiveCategory(value)
     setUnitOptions(state.unitOptions)
     setCommonRows(state.commonRows)
@@ -204,7 +209,8 @@ export default function ConverterPage() {
     setFromUnitSymbol(state.fromUnitSymbol)
     setToUnitName(state.toUnitName)
     setToUnitSymbol(state.toUnitSymbol)
-    calculate(value, fromValue, state.fromUnitIndex, state.toUnitIndex)
+    setFromValue(nextFromValue)
+    calculate(value, nextFromValue, state.fromUnitIndex, state.toUnitIndex)
   }
 
   return (
@@ -270,7 +276,11 @@ export default function ConverterPage() {
               <View
                 className='swap-btn'
                 onClick={() => {
-                  const nextValue = toValue !== '--' ? toValue : fromValue
+                  const candidate = toValue !== '--' ? toValue : fromValue
+                  const nextValue =
+                    activeCategory !== 'temperature' && /[eE]/.test(candidate)
+                      ? fromValue
+                      : candidate
                   setFromUnitIndex(toUnitIndex)
                   setToUnitIndex(fromUnitIndex)
                   setFromValue(nextValue)

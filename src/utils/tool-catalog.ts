@@ -490,9 +490,11 @@ export const migratedPaths = new Set<string>([
   '/packages/tools/pindou/pindou',
 ])
 
-export const toolGroups = Array.from(new Set(tools.map(tool => tool.category)), title => ({
+const catalogTools = toolCatalog.filter((tool) => tool.type === 'tool')
+
+export const toolGroups = Array.from(new Set(catalogTools.map(tool => tool.category)), title => ({
   title,
-  items: tools.filter(tool => tool.category === title),
+  items: catalogTools.filter(tool => tool.category === title),
 }))
 
 const normalize = (value: string) => value.toLowerCase().replace(/\s+/g, '')

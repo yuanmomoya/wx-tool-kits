@@ -235,13 +235,18 @@ const scanTiff = (
 
 const scanJpeg = (bytes: Uint8Array, items: PrivacyMetadataItem[], blocks: string[]) => {
   let offset = 2
-  while (offset + 4 <= bytes.length) {
+  while (offset + 2 <= bytes.length) {
     if (bytes[offset] !== 0xff) break
-    const marker = bytes[offset + 1]
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1
+    if (offset >= bytes.length) break
+    const marker = bytes[offset]
+    offset += 1
     if (marker === 0xda || marker === 0xd9) break
-    const length = (bytes[offset + 2] << 8) | bytes[offset + 3]
-    if (length < 2 || offset + 2 + length > bytes.length) break
-    const dataStart = offset + 4
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) continue
+    if (offset + 2 > bytes.length) break
+    const length = (bytes[offset] << 8) | bytes[offset + 1]
+    if (length < 2 || offset + length > bytes.length) break
+    const dataStart = offset + 2
     const dataLength = length - 2
 
     if (marker === 0xe1 && hasText(bytes, dataStart, 'Exif')) {
@@ -256,7 +261,7 @@ const scanJpeg = (bytes: Uint8Array, items: PrivacyMetadataItem[], blocks: strin
       if (!blocks.includes('JPEG 注释')) blocks.push('JPEG 注释')
       addUnique(items, { id: 'jpeg-comment', label: '图片注释', category: 'other', value: utf8(bytes, dataStart, dataLength) || '包含注释信息' })
     }
-    offset += 2 + length
+    offset += length
   }
 }
 
@@ -272,13 +277,21 @@ const scanPng = (bytes: Uint8Array, items: PrivacyMetadataItem[], blocks: string
     if (type === 'eXIf') scanTiff(bytes, dataStart, items, blocks)
     if (type === 'tEXt') {
       if (!blocks.includes('PNG 文本')) blocks.push('PNG 文本')
-      const content = utf8(bytes, dataStart, Math.min(length, 512))
-      const split = content.indexOf('\u0000')
+      const chunkLen = Math.min(length, 512)
+      let sep = -1
+      for (let i = 0; i < chunkLen; i += 1) {
+        if (bytes[dataStart + i] === 0) {
+          sep = i
+          break
+        }
+      }
+      const keyword = sep > 0 ? utf8(bytes, dataStart, sep) : ''
+      const text = sep >= 0 ? utf8(bytes, dataStart + sep + 1, chunkLen - sep - 1) : utf8(bytes, dataStart, chunkLen)
       addUnique(items, {
         id: `png-text-${offset}`,
-        label: split > 0 ? compact(content.slice(0, split), 28) : '图片文本',
-        category: /author|copyright/i.test(content) ? 'author' : 'other',
-        value: split > 0 ? content.slice(split + 1) : content || '包含文本信息',
+        label: keyword ? compact(keyword, 28) : '图片文本',
+        category: /author|copyright/i.test(`${keyword} ${text}`) ? 'author' : 'other',
+        value: text || keyword || '包含文本信息',
       })
     }
     if (type === 'zTXt' || type === 'iTXt') {

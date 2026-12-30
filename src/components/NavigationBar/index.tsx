@@ -17,23 +17,20 @@ function readLayout() {
   const rect = Taro.getMenuButtonBoundingClientRect()
   const windowInfo = (Taro.getWindowInfo?.() || Taro.getSystemInfoSync()) as {
     windowWidth: number
+    statusBarHeight?: number
     safeArea?: { top?: number }
   }
   const device = (Taro.getDeviceInfo?.() || Taro.getSystemInfoSync()) as { platform?: string }
   const platform = device.platform || ''
   const isAndroid = platform === 'android'
-  const isDevtools = platform === 'devtools'
   const windowWidth = windowInfo.windowWidth
-  const top = windowInfo.safeArea?.top ?? 0
+  const top = windowInfo.statusBarHeight || windowInfo.safeArea?.top || 0
 
   return {
     ios: !isAndroid,
     innerPaddingRight: `padding-right: ${windowWidth - rect.left}px`,
     leftWidth: `width: ${windowWidth - rect.left}px`,
-    safeAreaTop:
-      isDevtools || isAndroid
-        ? `height: calc(var(--nav-height, 44px) + ${top}px); padding-top: ${top}px`
-        : '',
+    safeAreaTop: `height: calc(var(--nav-height, 44px) + ${top}px); padding-top: ${top}px`,
   }
 }
 

@@ -98,7 +98,7 @@ export default function ImageCompressPage() {
   const png = image && resolveOutputFormat(image, params) === 'png'
   const resultPath = result?.localPath
   const preview = resultPath || image?.path
-  const overTarget = result && bySize && result.output.size_bytes > targetBytesOf(submitParams)
+  const overTarget = result && bySize && !result.reached_target
   const step = result ? 2 : image ? 1 : 0
 
   useEffect(
@@ -419,17 +419,23 @@ export default function ImageCompressPage() {
                             integer
                             label='宽度'
                             unit='px'
-                            value={String(params.custom_width ?? '')}
+                            value={Number.isFinite(params.custom_width) ? String(params.custom_width) : ''}
                             placeholder='可留空'
-                            onChange={(v) => patch({ custom_width: v ? Number(v) : null })}
+                            onChange={(v) => {
+                              const cleaned = v.replace(/\D/g, '')
+                              patch({ custom_width: cleaned ? Number(cleaned) : null })
+                            }}
                           />
                           <Field
                             integer
                             label='高度'
                             unit='px'
-                            value={String(params.custom_height ?? '')}
+                            value={Number.isFinite(params.custom_height) ? String(params.custom_height) : ''}
                             placeholder='可留空'
-                            onChange={(v) => patch({ custom_height: v ? Number(v) : null })}
+                            onChange={(v) => {
+                              const cleaned = v.replace(/\D/g, '')
+                              patch({ custom_height: cleaned ? Number(cleaned) : null })
+                            }}
                           />
                           <View
                             className='kit-link form-space'

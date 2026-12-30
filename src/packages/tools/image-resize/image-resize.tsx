@@ -56,8 +56,10 @@ export default function ImageResizePage() {
   const [outputDimensions, setOutputDimensions] = useState('--')
   const [qualityText, setQualityText] = useState('--')
   const [imageInfo, setImageInfo] = useState<ImageInfo | null>(null)
+  const [picking, setPicking] = useState(false)
   const [processing, setProcessing] = useState(false)
   const [saving, setSaving] = useState(false)
+  const busy = picking || processing || saving
 
   const template = sizeTemplates.find((item) => item.id === activeTemplateId) || sizeTemplates[0]
   const width = activeTemplateId === 'custom' ? Number(customWidth) : template.width
@@ -83,15 +85,20 @@ export default function ImageResizePage() {
   }
 
   const onChooseImage = async () => {
-    if (processing || saving) return
-    const files = await chooseImages()
-    const file = files[0]
-    if (!file?.tempFilePath) return
-    await loadImage(file.tempFilePath, file.size)
+    if (busy) return
+    setPicking(true)
+    try {
+      const files = await chooseImages()
+      const file = files[0]
+      if (!file?.tempFilePath) return
+      await loadImage(file.tempFilePath, file.size)
+    } finally {
+      setPicking(false)
+    }
   }
 
   const applyTemplate = (id: string) => {
-    if (processing || saving) return
+    if (busy) return
     setActiveTemplateId(id)
     setOutputPath('')
     setOutputSize('--')
@@ -100,6 +107,7 @@ export default function ImageResizePage() {
   }
 
   const setCustomSize = (patch: { customWidth?: string; customHeight?: string }) => {
+    if (busy) return
     const nextWidth = patch.customWidth ?? customWidth
     const nextHeight = patch.customHeight ?? customHeight
     setCustomWidth(nextWidth)
@@ -118,10 +126,14 @@ export default function ImageResizePage() {
     source: ImageInfo,
   ) => {
     ctx.clearRect(0, 0, target.width, target.height)
-    ctx.fillStyle = '#ffffff'
-    ctx.fillRect(0, 0, target.width, target.height)
+    if (exportFormat === 'jpg') {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, target.width, target.height)
+    }
 
-    const plan = createResizePlan(source.width, source.height, target.width, target.height, fitMode)
+    const srcWidth = image.width || source.width
+    const srcHeight = image.height || source.height
+    const plan = createResizePlan(srcWidth, srcHeight, target.width, target.height, fitMode)
     ctx.drawImage(image, plan.sx, plan.sy, plan.sw, plan.sh, plan.dx, plan.dy, plan.dw, plan.dh)
   }
 
@@ -135,7 +147,7 @@ export default function ImageResizePage() {
       Taro.showToast({ title: '请填写 50 至 4096 的整数像素值', icon: 'none' })
       return
     }
-    if (processing || saving) return
+    if (busy) return
     setProcessing(true)
 
     try {
@@ -170,7 +182,7 @@ export default function ImageResizePage() {
       Taro.showToast({ title: '请先生成图片', icon: 'none' })
       return
     }
-    if (saving) return
+    if (busy) return
     setSaving(true)
     try {
       await saveImageToAlbum({
@@ -264,7 +276,7 @@ export default function ImageResizePage() {
                 <View className='custom-field'>
                   <Text className='setting-label'>宽度</Text>
                   <Input
-                    disabled={processing}
+                    disabled={busy}
                     className='field-input'
                     type='number'
                     value={customWidth}
@@ -274,7 +286,7 @@ export default function ImageResizePage() {
                 <View className='custom-field'>
                   <Text className='setting-label'>高度</Text>
                   <Input
-                    disabled={processing}
+                    disabled={busy}
                     className='field-input'
                     type='number'
                     value={customHeight}
@@ -363,7 +375,7 @@ export default function ImageResizePage() {
               />
               <MediaResultActions
                 available={Boolean(outputPath)}
-                busy={saving}
+                busy={busy}
                 title='尺寸图片已生成'
                 desc='尺寸图片在本地生成'
                 onSave={onSave}

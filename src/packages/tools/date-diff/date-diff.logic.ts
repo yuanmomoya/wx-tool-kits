@@ -4,14 +4,20 @@ export function parseCalendarDate(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) throw new RangeError('日期格式无效')
   const [year, month, day] = match.slice(1).map(Number)
-  const timestamp = Date.UTC(year, month - 1, day)
-  const date = new Date(timestamp)
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  const timestamp = date.getTime()
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) throw new RangeError('日期无效')
   return timestamp
 }
 
 export function formatCalendarDate(timestamp: number) {
-  return new Date(timestamp).toISOString().slice(0, 10)
+  const date = new Date(timestamp)
+  const year = date.getUTCFullYear()
+  const month = String(date.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(date.getUTCDate()).padStart(2, '0')
+  const yearStr = year < 0 ? `-${String(-year).padStart(4, '0')}` : String(year).padStart(4, '0')
+  return `${yearStr}-${month}-${day}`
 }
 
 export function calendarDayDiff(start: string, end: string, inclusive = false) {

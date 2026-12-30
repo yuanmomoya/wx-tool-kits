@@ -278,8 +278,8 @@ export const buildSummary = (players: Player[], records: LedgerRecord[]): Summar
   let debtorIndex = 0
 
   while (creditorIndex < creditors.length && debtorIndex < debtors.length) {
-    const creditor = { ...creditors[creditorIndex] }
-    const debtor = { ...debtors[debtorIndex] }
+    const creditor = creditors[creditorIndex]
+    const debtor = debtors[debtorIndex]
     const amount = Number(Math.min(creditor.amount, debtor.amount).toFixed(2))
 
     transfers.push({

@@ -36,7 +36,6 @@ function FeaturedCarousel() {
         circular
         interval={4000}
         duration={450}
-        current={active}
         onChange={(event) => setActive(event.detail.current)}
       >
         {featuredTools.map(({ tool, art, caption, action }) => (

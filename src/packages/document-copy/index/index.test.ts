@@ -142,6 +142,9 @@ describe('证件材料复印排版', () => {
     expect(placement.centerX + placement.rotatedWidth / 2).toBeGreaterThanOrEqual(400)
     expect(placement.centerY + placement.rotatedHeight / 2).toBeGreaterThanOrEqual(300)
 
+    const fromStale = panCrop(createDefaultCrop({ fit: 'cover', scale: 1, offsetX: 0.9, offsetY: 0 }), -40, 0, 1000, 500, 400, 300)
+    expect(fromStale.offsetX).toBeLessThan(0.5)
+
     expect(resetCrop({ fit: 'contain', rotation: 90, scale: 3, offsetX: 0.2, offsetY: 0.8 })).toEqual({
       fit: 'contain',
       offsetX: 0,

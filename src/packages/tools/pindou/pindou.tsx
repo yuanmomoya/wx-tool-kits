@@ -134,6 +134,8 @@ export default function PindouPage() {
   const [editorHeight, setEditorHeight] = useState(1)
   const [editorCanvasLeft, setEditorCanvasLeft] = useState(0)
   const [editorCanvasTop, setEditorCanvasTop] = useState(0)
+  const [renderVersion, setRenderVersion] = useState(0)
+  const editorCanvasRectRef = useRef<{ left: number; top: number } | null>(null)
   const [showPalette, setShowPalette] = useState(false)
   const [paletteTitle, setPaletteTitle] = useState('选择 MARD 颜色')
   const [replaceFromPaletteIndex, setReplaceFromPaletteIndex] = useState(-1)
@@ -334,13 +336,14 @@ export default function PindouPage() {
       setEditorCanvasTop(nextTop)
       setCanUndo(historyRef.current.length > 0)
       setCanRedo(futureRef.current.length > 0)
+      setRenderVersion((version) => version + 1)
     },
     [editorZoom, getEditorPanBounds],
   )
 
   useEffect(() => {
     if (hasPattern) drawEditor()
-  }, [hasPattern, editorWidth, editorHeight, editorCanvasLeft, editorCanvasTop, drawEditor])
+  }, [hasPattern, editorWidth, editorHeight, renderVersion, drawEditor])
 
   const measureEditorViewport = () =>
     new Promise<Viewport>((resolve, reject) => {
@@ -376,11 +379,11 @@ export default function PindouPage() {
       setEditorZoom(1)
       setEditorCanvasLeft(0)
       setEditorCanvasTop(0)
-      refreshPatternView({ resetPosition: true })
+      refreshPatternView({ resetPosition: true, zoom: 1 })
     } catch {
       if (patternRef.current !== pattern) return
       editorFitCellRef.current = BASE_EDITOR_CELL
-      refreshPatternView()
+      refreshPatternView({ resetPosition: true, zoom: 1 })
     }
   }, [refreshPatternView])
 
@@ -657,11 +660,37 @@ export default function PindouPage() {
     return Number.isFinite(x) && Number.isFinite(y) ? { x: x as number, y: y as number } : null
   }
 
-  const applyTouch = (event: any) => {
+  const measureEditorCanvasRect = () =>
+    new Promise<{ left: number; top: number } | null>((resolve) => {
+      Taro.createSelectorQuery()
+        .select('#editorCanvas')
+        .boundingClientRect()
+        .exec((res) => {
+          const rect = res?.[0]
+          if (rect && Number.isFinite(rect.left) && Number.isFinite(rect.top)) {
+            const next = { left: rect.left, top: rect.top }
+            editorCanvasRectRef.current = next
+            resolve(next)
+            return
+          }
+          resolve(editorCanvasRectRef.current)
+        })
+    })
+
+  const applyTouch = (event: any, rectOverride?: { left: number; top: number } | null) => {
     const touch = event.touches?.[0]
     if (!touch || !patternRef.current) return
-    const x = Number.isFinite(touch.x) ? touch.x : touch.clientX
-    const y = Number.isFinite(touch.y) ? touch.y : touch.clientY
+    const rect = rectOverride ?? editorCanvasRectRef.current
+    const x = Number.isFinite(touch.x)
+      ? touch.x
+      : Number.isFinite(touch.clientX) && rect
+        ? touch.clientX - rect.left
+        : touch.clientX
+    const y = Number.isFinite(touch.y)
+      ? touch.y
+      : Number.isFinite(touch.clientY) && rect
+        ? touch.clientY - rect.top
+        : touch.clientY
     const column = Math.floor((x * patternRef.current.width) / editorWidth)
     const row = Math.floor((y * patternRef.current.height) / editorHeight)
 
@@ -695,6 +724,11 @@ export default function PindouPage() {
     strokeSnapshotRef.current = patternRef.current.cells.slice()
     strokeChangedRef.current = false
     lastStrokeCellRef.current = null
+    const touch = event.touches?.[0]
+    if (touch && !Number.isFinite(touch.x) && Number.isFinite(touch.clientX)) {
+      measureEditorCanvasRect().then((rect) => applyTouch(event, rect))
+      return
+    }
     applyTouch(event)
   }
 
@@ -1123,6 +1157,7 @@ export default function PindouPage() {
                     type='2d'
                     id='editorCanvas'
                     canvasId='editorCanvas'
+                    disableScroll
                     className='editor-canvas'
                     style={{
                       width: `${editorWidth}px`,

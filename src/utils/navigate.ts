@@ -20,6 +20,19 @@ export function openMiniProgram(name: string, shortLink?: string) {
   })
 }
 
+function pushPage(url: string) {
+  if (Taro.getCurrentPages().length >= 10) {
+    Taro.redirectTo({ url })
+    return
+  }
+  Taro.navigateTo({
+    url,
+    fail: () => {
+      Taro.redirectTo({ url })
+    },
+  })
+}
+
 export function openTool(opts: {
   name: string
   path?: string
@@ -38,11 +51,9 @@ export function openTool(opts: {
   }
 
   if (migratedPaths.has(path)) {
-    Taro.navigateTo({ url: path })
+    pushPage(path)
     return
   }
 
-  Taro.navigateTo({
-    url: `/pages/coming-soon/coming-soon?title=${encodeURIComponent(name)}`,
-  })
+  pushPage(`/pages/coming-soon/coming-soon?title=${encodeURIComponent(name)}`)
 }
